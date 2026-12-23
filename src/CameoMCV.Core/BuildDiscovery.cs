@@ -89,6 +89,22 @@ public static partial class BuildDiscovery
     [GeneratedRegex(@"(?<!\d)20\d{6}(?!\d)")]
     private static partial Regex EightDigits();
 
+    /// <summary>A hand-packed test build says what it is on the first line of its README_PLAYTEST.txt.</summary>
+    private static string? PlaytestName(string dir)
+    {
+        const string lead = "Cameo DEV playtest ";
+        try
+        {
+            var file = Path.Combine(dir, "README_PLAYTEST.txt");
+            var first = File.Exists(file) ? File.ReadLines(file).FirstOrDefault()?.Trim() : null;
+            return first?.StartsWith(lead, StringComparison.OrdinalIgnoreCase) == true ? first[lead.Length..].Trim() : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private static ServerBuild Describe(string dir, string source)
     {
         InstallMetadata? metadata = null;
@@ -99,9 +115,12 @@ public static partial class BuildDiscovery
             catch (Exception e) when (e is JsonException or IOException) { }
         }
 
-        var tag = string.IsNullOrWhiteSpace(metadata?.Tag) ? Path.GetFileName(dir) : metadata.Tag;
+        var playtest = metadata is null ? PlaytestName(dir) : null;
+        var tag = !string.IsNullOrWhiteSpace(metadata?.Tag) ? metadata.Tag : playtest ?? Path.GetFileName(dir);
         var channel = metadata?.Channel
-            ?? (tag.StartsWith("beta-", StringComparison.OrdinalIgnoreCase) ? ReleaseChannel.Beta : ReleaseChannel.Stable);
+            ?? (playtest is not null || tag.StartsWith("beta-", StringComparison.OrdinalIgnoreCase)
+                ? ReleaseChannel.Beta
+                : ReleaseChannel.Stable);
         return new ServerBuild(tag, dir, channel, source);
     }
 }

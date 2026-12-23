@@ -5,10 +5,10 @@ using Avalonia;
 namespace CameoMCV.App;
 
 /// <summary>
-/// --profile &lt;folder&gt; picks a server, --start starts it straight away. Without --profile, a folder
-/// named "profile" beside the app is used, so a second copy of the app can be a second server.
+/// --profile &lt;folder&gt; picks a settings folder, --start starts every server straight away and
+/// --start=1,3 only those. Without --profile, a folder named "profile" beside the app is used.
 /// </summary>
-public sealed record StartOptions(string? ProfileDir, bool Start)
+public sealed record StartOptions(string? ProfileDir, IReadOnlyList<int>? StartServers)
 {
     public static StartOptions Parse(string[] args)
     {
@@ -17,7 +17,11 @@ public sealed record StartOptions(string? ProfileDir, bool Start)
         var profile = at >= 0 && at + 1 < args.Length ? args[at + 1]
             : Directory.Exists(portable) ? portable
             : null;
-        return new StartOptions(profile, args.Contains("--start"));
+        var some = args.FirstOrDefault(a => a.StartsWith("--start="));
+        IReadOnlyList<int>? start = some is not null
+            ? some["--start=".Length..].Split(',').Select(n => int.TryParse(n, out var number) ? number : 0).Where(n => n > 0).ToArray()
+            : args.Contains("--start") ? Array.Empty<int>() : null;
+        return new StartOptions(profile, start);
     }
 }
 

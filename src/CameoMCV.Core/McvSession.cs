@@ -5,15 +5,17 @@ using CameoIFV.Core.Storage;
 namespace CameoMCV.Core;
 
 /// <summary>
-/// The app without its window: the profile, the builds on this machine, the running server and the
-/// update schedule. The owner calls <see cref="TickAsync"/> about once a second.
+/// The app without its window: the servers, the builds on this machine and the update schedule.
+/// Settings that belong to the app as a whole (download folder, self-update) are server 1's. The owner calls <see cref="TickAsync"/> about once a second.
 /// </summary>
 public sealed class McvSession : IDisposable
 {
     private readonly Func<DateTimeOffset> _now;
     private readonly string _mapsSource;
     private readonly IReadOnlyList<BuildRoot> _fixedRoots;
-    private readonly object _logGate = new();
+    private readonly IServerHost _host;
+    private readonly List<ServerInstance> _servers = new();
+    private readonly FleetSettings _fleet;
     private readonly string _gameData;
     private readonly AppUpdater? _app;
     private DateTimeOffset _nextCheck;
@@ -32,10 +34,10 @@ public sealed class McvSession : IDisposable
         _fixedRoots = otherRoots ?? DefaultRoots();
         _app = app;
         _gameData = gameData ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenRA");
+        _host = host;
         var firstRun = !File.Exists(paths.ProfileFile);
-        Profile = ServerProfile.Load(paths.ProfileFile);
-        Server = new ServerController(host, _now);
-        Server.Line += Log;
+        _servers.Add(NewInstance(1, paths, ServerProfile.Load(paths.ProfileFile)));
+        _fleet = FleetSettings.Load(FleetFile);
         _nextCheck = _now();
         _nextAppCheck = _now();
 
@@ -53,7 +55,161 @@ public sealed class McvSession : IDisposable
             LoadMotd();
         }
 
+        for (var number = 2; number <= _fleet.Count; number++)
+            Add(number);
+
         Rescan();
+    }
+
+    private string FleetFile => Path.Combine(Paths.ProfileDir, "servers.json");
+
+    public IReadOnlyList<ServerInstance> Servers => _servers;
+
+    private ServerInstance Primary => _servers[0];
+
+    /// <summary>Server 1's saved settings.</summary>
+    public ServerProfile Profile => Primary.Profile;
+
+    /// <summary>Server 1's process.</summary>
+    public ServerController Server => Primary.Server;
+
+    public bool SameSettings => _fleet.SameSettings;
+
+    /// <summary>Whether this server takes its settings from server 1, and so cannot be edited.</summary>
+    public bool IsCopy(ServerInstance server) => _fleet.SameSettings && server.Number > 1;
+
+    /// <summary>The settings a server actually runs with.</summary>
+    public ServerProfile Effective(ServerInstance server)
+    {
+        if (_servers.Count == 1 || !_fleet.SameSettings)
+            return server.Profile;
+
+        var shared = Profile.Clone();
+        shared.Name = string.IsNullOrWhiteSpace(server.Profile.CustomName)
+            ? FleetSettings.Numbered(Profile.Name, server.Number)
+            : server.Profile.CustomName;
+        shared.CustomName = null;
+        if (server.Number > 1)
+        {
+            shared.Port = Profile.Port + server.Number - 1;
+            shared.DataFolder = null;
+            shared.ImportedFrom = null;
+        }
+
+        return shared;
+    }
+
+    /// <summary>Changes the number of servers. A server that is running is never removed.</summary>
+    public bool SetCount(int count)
+    {
+        count = Math.Clamp(count, 1, FleetSettings.MaxServers);
+        var busy = _servers.Where(s => s.Number > count && s.Server.IsRunning).Select(s => "#" + s.Number).ToArray();
+        if (busy.Length > 0)
+        {
+            Log($"Stop server {string.Join(", ", busy)} before lowering the number of servers.");
+            return false;
+        }
+
+        // Settings of a removed server stay on disk and come back if the number is raised again.
+        while (_servers.Count > count)
+        {
+            _servers[^1].Server.Dispose();
+            _servers.RemoveAt(_servers.Count - 1);
+        }
+
+        while (_servers.Count < count)
+            Add(_servers.Count + 1);
+
+        _fleet.Count = count;
+        _fleet.Save(FleetFile);
+        return true;
+    }
+
+    public void SetSameSettings(bool same)
+    {
+        if (same == _fleet.SameSettings)
+            return;
+
+        // Turning it off: each server starts from what it was running with, then is its own.
+        if (!same && _servers.Count > 1)
+        {
+            var current = _servers.Select(Effective).ToArray();
+            for (var i = 0; i < _servers.Count; i++)
+            {
+                _servers[i].Profile = current[i];
+                _servers[i].Save();
+            }
+        }
+
+        // Turning it on: names the player chose stay; numbered defaults go back to following server 1.
+        if (same && _servers.Count > 1)
+        {
+            if (Profile.Name == FleetSettings.Numbered(Profile.Name, 1))
+                Profile.Name = Profile.Name[..Profile.Name.LastIndexOf('#')].Trim();
+            foreach (var server in _servers)
+            {
+                var name = server.Profile.Name;
+                server.Profile.CustomName = server.Number == 1 || name == FleetSettings.Numbered(Profile.Name, server.Number)
+                    ? null
+                    : name;
+                server.Save();
+            }
+        }
+
+        _fleet.SameSettings = same;
+        _fleet.Save(FleetFile);
+    }
+
+    /// <summary>Gives one server the name the player typed. Blank goes back to the default.</summary>
+    public void SetName(ServerInstance server, string name)
+    {
+        name = name.Trim();
+        if (_servers.Count > 1 && _fleet.SameSettings)
+        {
+            server.Profile.CustomName = name.Length == 0 || name == FleetSettings.Numbered(Profile.Name, server.Number)
+                ? null
+                : name;
+        }
+        else
+        {
+            server.Profile.Name = name.Length > 0 ? name : FleetSettings.Numbered(Profile.Name, server.Number);
+            server.Profile.CustomName = null;
+        }
+
+        server.Save();
+    }
+
+    private ServerInstance NewInstance(int number, McvPaths paths, ServerProfile profile)
+    {
+        var server = new ServerController(_host, _now);
+        var instance = new ServerInstance(number, paths, profile, server);
+        server.Line += line => Log(instance, line);
+        return instance;
+    }
+
+    private void Add(int number)
+    {
+        var paths = new McvPaths(Paths.Home, Path.Combine(Paths.ProfileDir, "servers", number.ToString()));
+        ServerProfile profile;
+        if (File.Exists(paths.ProfileFile))
+        {
+            profile = ServerProfile.Load(paths.ProfileFile);
+        }
+        else
+        {
+            profile = Profile.Clone();
+            profile.Name = FleetSettings.Numbered(Profile.Name, number);
+            var taken = _servers.Select(s => s.Profile.Port).ToHashSet();
+            var port = Profile.Port + number - 1;
+            while (taken.Contains(port))
+                port++;
+            profile.Port = port;
+            profile.DataFolder = null;
+            profile.ImportedFrom = null;
+            profile.Save(paths.ProfileFile);
+        }
+
+        _servers.Add(NewInstance(number, paths, profile));
     }
 
     /// <summary>Something to tell the player when the app opens.</summary>
@@ -62,11 +218,13 @@ public sealed class McvSession : IDisposable
     /// <summary>A new version of the app is in place; start this executable and close.</summary>
     public event Action<string>? AppRestartRequested;
 
-    /// <summary>The data folder a channel's server runs with.</summary>
-    public string SupportDir(ReleaseChannel channel)
-        => channel != ReleaseChannel.Beta && Profile.DataFolder is { Length: > 0 } shared
+    /// <summary>The data folder a server runs with. Only server 1 can use the game's own.</summary>
+    public string SupportDir(ServerInstance server, ReleaseChannel channel)
+        => server.Number == 1 && channel != ReleaseChannel.Beta && Profile.DataFolder is { Length: > 0 } shared
             ? shared
-            : Paths.SupportDir(channel);
+            : server.Paths.SupportDir(channel);
+
+    public string SupportDir(ReleaseChannel channel) => SupportDir(Primary, channel);
 
     public bool UsesGameData => Profile.DataFolder is { Length: > 0 };
 
@@ -114,17 +272,20 @@ public sealed class McvSession : IDisposable
     }
 
     /// <summary>Takes over the settings of a batch launcher's server-config.ini.</summary>
-    public bool TakeOver(string iniFile)
+    public bool TakeOver(string iniFile, ServerInstance? server = null)
     {
+        server ??= Primary;
         try
         {
-            OldLauncher.TakeOver(Profile, iniFile, _gameData);
-            Save();
+            OldLauncher.TakeOver(server.Profile, iniFile, _gameData);
+            if (server.Number > 1)
+                server.Profile.DataFolder = null; // two servers cannot share one folder
+            server.Save();
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Log($"Could not read {iniFile}: {e.Message}");
+            Log(server, $"Could not read {iniFile}: {e.Message}");
             return false;
         }
     }
@@ -174,9 +335,6 @@ public sealed class McvSession : IDisposable
 
     public McvPaths Paths { get; }
     public BuildUpdater Updater { get; }
-    public ServerProfile Profile { get; }
-    public ServerController Server { get; }
-
     /// <summary>Complete and incomplete builds on this machine, newest first.</summary>
     public IReadOnlyList<ServerBuild> Builds { get; private set; } = Array.Empty<ServerBuild>();
 
@@ -185,12 +343,16 @@ public sealed class McvSession : IDisposable
     /// <summary>The last thing the updater did, in words.</summary>
     public string UpdateStatus { get; private set; } = "";
 
-    public event Action<string>? LineLogged;
-
     /// <summary>The build a start would use right now, or null when none is installed.</summary>
-    public ServerBuild? NextBuild => BuildDiscovery.Choose(Builds, Profile.Channel, Profile.PinnedTag);
+    public ServerBuild? NextBuild => NextBuildFor(Primary);
 
-    public void Save() => Profile.Save(Paths.ProfileFile);
+    public ServerBuild? NextBuildFor(ServerInstance server)
+    {
+        var profile = Effective(server);
+        return BuildDiscovery.Choose(Builds, profile.Channel, profile.PinnedTag);
+    }
+
+    public void Save() => Primary.Save();
 
     public void Rescan()
     {
@@ -201,43 +363,83 @@ public sealed class McvSession : IDisposable
         Builds = BuildDiscovery.Find(roots);
     }
 
-    public bool Start()
+    /// <summary>Ports two configured servers would both use.</summary>
+    private string? PortClash(ServerInstance server)
     {
-        var errors = Profile.Validate();
-        if (errors.Count > 0)
+        var port = Effective(server).Port;
+        var other = _servers.FirstOrDefault(s => s != server && Effective(s).Port == port);
+        return other is null ? null : $"Servers #{server.Number} and #{other.Number} both use port {port}. Give each its own.";
+    }
+
+    /// <summary>Why a server cannot be started as set up, or null.</summary>
+    public string? Problem(ServerInstance server)
+    {
+        var errors = Effective(server).Validate();
+        return errors.Count > 0 ? string.Join(" ", errors) : PortClash(server);
+    }
+
+    public bool Start(ServerInstance? server = null)
+    {
+        server ??= Primary;
+        if (Problem(server) is { } problem)
         {
-            Log(string.Join(" ", errors));
+            Log(server, problem);
             return false;
         }
 
-        Save();
+        server.Save();
         Rescan();
-        return Server.Start(Resolve);
+        var target = server;
+        return server.Server.Start(() => Resolve(target));
     }
 
-    private LaunchSpec Resolve()
+    public void StartAll()
+    {
+        foreach (var server in _servers.Where(s => !s.Server.IsRunning).ToArray())
+            Start(server);
+    }
+
+    public void StopAll()
+    {
+        foreach (var server in _servers)
+            server.Server.Stop();
+    }
+
+    private LaunchSpec Resolve(ServerInstance server)
     {
         Rescan();
-        var build = NextBuild ?? throw new InvalidOperationException(
-            Profile.PinnedTag is null
-                ? $"No {Profile.Channel} build is installed yet. Use \"Check for updates\" to download one."
-                : $"{Profile.PinnedTag} is not installed. Use \"Check for updates\" to download it.");
+        var profile = Effective(server);
+        var build = NextBuildFor(server) ?? throw new InvalidOperationException(
+            profile.PinnedTag is null
+                ? $"No {profile.Channel} build is installed yet. Use \"Check for updates\" to download one."
+                : $"{profile.PinnedTag} is not installed. Use \"Check for updates\" to download it.");
 
-        var support = SupportDir(build.Channel);
-        if (build.Channel != ReleaseChannel.Beta && UsesGameData)
+        var support = SupportDir(server, build.Channel);
+        if (server.Number == 1 && build.Channel != ReleaseChannel.Beta && UsesGameData)
         {
             // The folder the server has always used already has its maps and message.
             Directory.CreateDirectory(support);
         }
         else
         {
-            SupportFolder.Prepare(support, build.Dir, Profile.Motd, _mapsSource);
+            SupportFolder.Prepare(support, build.Dir, profile.Motd, _mapsSource);
         }
-        return new LaunchSpec(build, Profile.Port, Profile.ToArguments(support), Profile.RestartOnCrash);
+
+        return new LaunchSpec(build, profile.Port, profile.ToArguments(support), profile.RestartOnCrash);
     }
 
-    /// <summary>Downloads the wanted build if it is missing, then applies the restart policy.</summary>
-    public async Task CheckForUpdatesAsync(IProgress<InstallProgress>? progress = null)
+    /// <summary>Downloads the build a server wants if it is missing, then applies the restart policies.</summary>
+    public Task CheckForUpdatesAsync(IProgress<InstallProgress>? progress = null, ServerInstance? server = null)
+    {
+        server ??= Primary;
+        var wanted = (Effective(server).Channel, Effective(server).PinnedTag);
+        var affected = _servers.Where(s => s == server
+            || (s.Server.IsRunning && Effective(s).AutoUpdate && (Effective(s).Channel, Effective(s).PinnedTag) == wanted));
+        return CheckAsync(new[] { wanted }, affected.ToArray(), server, progress);
+    }
+
+    private async Task CheckAsync(IReadOnlyList<(ReleaseChannel Channel, string? PinnedTag)> wanted,
+        IReadOnlyList<ServerInstance> affected, ServerInstance asking, IProgress<InstallProgress>? progress)
     {
         if (_download is not null)
             return;
@@ -246,38 +448,33 @@ public sealed class McvSession : IDisposable
         _download = cancel;
         try
         {
-            Rescan();
-            var channel = Profile.Channel;
-            Report($"Checking for {channel} builds...");
-            var (pinned, builds, library) = (Profile.PinnedTag, Builds, Paths.Library(Profile));
-            // Extraction is synchronous work; keep it off the window's thread.
-            var result = await Task.Run(() => Updater.EnsureAsync(channel, pinned, builds, library, progress, cancel.Token));
-            Rescan();
-
-            switch (result.Outcome)
+            foreach (var (channel, pinned) in wanted)
             {
-                case UpdateOutcome.NothingPublished:
-                    Report(channel == ReleaseChannel.Beta
-                        ? "No beta build is published yet, or GitHub could not be reached."
-                        : "No release found. GitHub may be unreachable.");
-                    break;
-                case UpdateOutcome.UpToDate:
-                    Report($"{result.Tag} is installed. Nothing to download.");
-                    break;
-                case UpdateOutcome.Installed:
-                    Report($"Downloaded {result.Tag}.");
-                    break;
+                Rescan();
+                Report(asking, $"Checking for {channel} builds...");
+                var (builds, library) = (Builds, Paths.Library(Profile));
+                // Extraction is synchronous work; keep it off the window's thread.
+                var result = await Task.Run(() => Updater.EnsureAsync(channel, pinned, builds, library, progress, cancel.Token));
+                Rescan();
+
+                Report(asking, result.Outcome switch
+                {
+                    UpdateOutcome.Installed => $"Downloaded {result.Tag}.",
+                    UpdateOutcome.UpToDate => $"{result.Tag} is installed. Nothing to download.",
+                    _ when channel == ReleaseChannel.Beta => "No beta build is published yet, or GitHub could not be reached.",
+                    _ => "No release found. GitHub may be unreachable.",
+                });
             }
 
-            await ApplyNewBuildAsync();
+            await ApplyNewBuildsAsync(affected);
         }
         catch (OperationCanceledException)
         {
-            Report("Download canceled.");
+            Report(asking, "Download canceled.");
         }
         catch (Exception e)
         {
-            Report("Update failed: " + e.Message);
+            Report(asking, "Update failed: " + e.Message);
         }
         finally
         {
@@ -287,45 +484,52 @@ public sealed class McvSession : IDisposable
 
     public void CancelDownload() => _download?.Cancel();
 
-    private async Task ApplyNewBuildAsync()
+    private async Task ApplyNewBuildsAsync(IReadOnlyList<ServerInstance> affected)
     {
-        var running = Server.Running;
-        var next = NextBuild;
-        if (running is not null && next is not null && !next.Tag.Equals(running.Tag, StringComparison.OrdinalIgnoreCase))
+        foreach (var server in affected)
         {
-            if (Profile.Policy == UpdatePolicy.OnlyOnExit)
-                Log($"{next.Tag} is ready and will be used at the next start.");
+            var running = server.Server.Running;
+            var next = NextBuildFor(server);
+            if (running is null || next is null || next.Tag.Equals(running.Tag, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var policy = Effective(server).Policy;
+            if (policy == UpdatePolicy.OnlyOnExit)
+                Log(server, $"{next.Tag} is ready and will be used at the next start.");
             else
-                Server.Restart(waitForMatch: Profile.Policy == UpdatePolicy.BetweenGames);
+                server.Server.Restart(waitForMatch: policy == UpdatePolicy.BetweenGames);
         }
 
         if (!Profile.DeleteOldDownloads)
             return;
 
-        var keep = new[] { Server.Running?.Dir, next?.Dir }.OfType<string>();
-        var (home, found, kept) = (Paths.Library(Profile), Builds, keep.ToArray());
-        await Task.Run(() => BuildUpdater.Prune(home, found, kept));
+        var keep = _servers.SelectMany(s => new[] { s.Server.Running?.Dir, NextBuildFor(s)?.Dir }).OfType<string>().ToArray();
+        var (home, found) = (Paths.Library(Profile), Builds);
+        await Task.Run(() => BuildUpdater.Prune(home, found, keep));
         Rescan();
     }
 
     public async Task TickAsync(IProgress<InstallProgress>? progress = null)
     {
-        Server.Tick();
+        foreach (var server in _servers.ToArray())
+            server.Server.Tick();
         await UpdateAppAsync();
 
-        // Scheduled checks run while the server is up, as the old watchdog did.
-        if (!Profile.AutoUpdate || !Server.IsRunning || _now() < _nextCheck)
+        // Scheduled checks run while a server is up, as the old watchdog did.
+        var watching = _servers.Where(s => s.Server.IsRunning && Effective(s).AutoUpdate).ToArray();
+        if (watching.Length == 0 || _now() < _nextCheck)
             return;
 
-        _nextCheck = _now() + TimeSpan.FromMinutes(Math.Clamp(Profile.CheckMinutes,
+        _nextCheck = _now() + TimeSpan.FromMinutes(Math.Clamp(watching.Min(s => Effective(s).CheckMinutes),
             ServerProfile.MinCheckMinutes, ServerProfile.MaxCheckMinutes));
-        await CheckForUpdatesAsync(progress);
+        var wanted = watching.Select(s => (Effective(s).Channel, Effective(s).PinnedTag)).Distinct().ToArray();
+        await CheckAsync(wanted, watching, watching[0], progress);
     }
 
-    /// <summary>Switching versions restarts the app, so it waits until nobody is on the server.</summary>
+    /// <summary>Switching versions restarts the app, so it waits until nobody is on any server.</summary>
     public bool SafeToRestartApp
-        => !IsDownloading && (!Server.IsRunning
-            || (Profile.Policy != UpdatePolicy.OnlyOnExit && Server.Phase == ServerPhase.Lobby && Server.Players.Count == 0));
+        => !IsDownloading && _servers.All(s => !s.Server.IsRunning
+            || (Effective(s).Policy != UpdatePolicy.OnlyOnExit && s.Server.Phase == ServerPhase.Lobby && s.Server.Players.Count == 0));
 
     private async Task UpdateAppAsync()
     {
@@ -344,7 +548,7 @@ public sealed class McvSession : IDisposable
                 if (!await Task.Run(() => _app.CheckAsync(CancellationToken.None)))
                     return;
 
-                Log($"Cameo-MCV {_app.Ready} is ready. It restarts into it when nobody is on the server.");
+                Log($"Cameo-MCV {_app.Ready} is ready. It restarts into it when nobody is on a server.");
             }
 
             if (!SafeToRestartApp)
@@ -362,30 +566,17 @@ public sealed class McvSession : IDisposable
         }
     }
 
-    private void Report(string status)
+    private void Report(ServerInstance server, string status)
     {
         UpdateStatus = status;
-        Log(status);
+        Log(server, status);
     }
 
-    public void Log(string line)
-    {
-        var stamped = line.StartsWith('[') ? line : $"[{_now():yyyy-MM-ddTHH:mm:ss}] {line}";
-        lock (_logGate)
-        {
-            try
-            {
-                var file = new FileInfo(Paths.LogFile);
-                file.Directory!.Create();
-                if (file.Exists && file.Length > 5 * 1024 * 1024)
-                    File.Move(file.FullName, file.FullName + ".old", overwrite: true);
-                File.AppendAllText(Paths.LogFile, stamped + Environment.NewLine);
-            }
-            catch (IOException) { }
-        }
+    /// <summary>A line about the app as a whole goes in server 1's log.</summary>
+    public void Log(string line) => Log(Primary, line);
 
-        LineLogged?.Invoke(stamped);
-    }
+    private void Log(ServerInstance server, string line)
+        => server.Write(line.StartsWith('[') ? line : $"[{_now():yyyy-MM-ddTHH:mm:ss}] {line}");
 
     /// <summary>Cameo-IFV's libraries, the old launcher's downloads, and folders beside the app.</summary>
     public static IReadOnlyList<BuildRoot> DefaultRoots()
@@ -413,6 +604,7 @@ public sealed class McvSession : IDisposable
     public void Dispose()
     {
         CancelDownload();
-        Server.Dispose();
+        foreach (var server in _servers)
+            server.Server.Dispose();
     }
 }

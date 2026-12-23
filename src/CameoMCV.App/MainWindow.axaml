@@ -16,6 +16,15 @@
         <StackPanel Spacing="6">
           <StackPanel Orientation="Horizontal" Spacing="10">
             <TextBlock Classes="h1" Text="CAMEO-MCV"/>
+            <ComboBox IsVisible="{Binding Fleet.IsMany}" MinWidth="220" MaxWidth="320" VerticalAlignment="Center"
+                      ItemsSource="{Binding Fleet.Rows}" SelectedItem="{Binding Fleet.SelectedRow}"
+                      ToolTip.Tip="The server shown in this window.">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="app:ServerRow">
+                  <TextBlock Text="{Binding Label}"/>
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
             <Border CornerRadius="10" Padding="10,2" VerticalAlignment="Center" Background="{Binding PhaseColor}">
               <TextBlock Text="{Binding PhaseText}" Foreground="White" FontWeight="SemiBold"/>
             </Border>
@@ -23,7 +32,7 @@
               <TextBlock Text="BETA"/>
             </Border>
           </StackPanel>
-          <TextBlock Text="{Binding ServerName}" FontSize="15" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding DisplayName}" FontSize="15" TextTrimming="CharacterEllipsis"/>
           <StackPanel Orientation="Horizontal" Spacing="16">
             <TextBlock Classes="label" Text="{Binding BuildText}"/>
             <TextBlock Classes="label" Text="{Binding PlayersText}"/>
@@ -41,6 +50,8 @@
     </Border>
 
     <StackPanel Grid.Row="1" Spacing="8">
+      <TextBlock IsVisible="{Binding IsCopy}" Classes="hint"
+                 Text="This server copies Server 1. To set it up separately, turn off the shared settings on the Servers tab."/>
       <Border Classes="betaStrip" IsVisible="{Binding IsBeta}">
         <TextBlock TextWrapping="Wrap" Text="Beta is a test build. Only players on Beta can join, and its data is kept apart from your stable server."/>
       </Border>
@@ -48,11 +59,11 @@
                  IsVisible="{Binding Notice.Length}"/>
     </StackPanel>
 
-    <TabControl Grid.Row="2">
+    <TabControl Grid.Row="2" x:Name="Tabs">
 
       <TabItem Header="Server">
         <ScrollViewer>
-          <StackPanel Spacing="12" Margin="0,12,0,0">
+          <StackPanel Spacing="12" Margin="0,12,0,0" IsEnabled="{Binding IsEditable}">
             <Border Classes="card">
               <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
                 <TextBlock Classes="label" Text="Server name"/>
@@ -96,7 +107,7 @@
             </DockPanel>
           </Border>
           <ScrollViewer Grid.Column="2">
-            <Border Classes="card">
+            <Border Classes="card" IsEnabled="{Binding IsEditable}">
               <StackPanel Spacing="8">
                 <CheckBox Content="Require an OpenRA forum login" ToolTip.Tip="Turns away players who are not signed in to an OpenRA forum account." IsChecked="{Binding Profile.RequireAuthentication}" Click="OnSettingChanged"/>
                 <CheckBox Content="Players can vote to kick" ToolTip.Tip="Lets players remove someone by vote without the host." IsChecked="{Binding Profile.EnableVoteKick}" Click="OnSettingChanged"/>
@@ -126,7 +137,8 @@
                 <TextBlock Classes="h2" Text="Release channel"/>
                 <ListBox Classes="segmented" HorizontalAlignment="Left" ItemsSource="{Binding Channels}"
                          SelectedItem="{Binding Channel}" ToolTip.Tip="Stable runs full releases. Beta runs test builds, which only Beta players can join." IsEnabled="{Binding IsStopped}"/>
-                <Grid ColumnDefinitions="170,*">
+                <TextBlock Classes="hint" Text="This channel and version come from Server 1." IsVisible="{Binding IsCopy}"/>
+                <Grid ColumnDefinitions="170,*" IsEnabled="{Binding IsEditable}">
                   <TextBlock Classes="label" Text="Version"/>
                   <ComboBox Grid.Column="1" MinWidth="320" ItemsSource="{Binding Versions}"
                             SelectedItem="{Binding SelectedVersion}" ToolTip.Tip="Newest follows new releases. Pick a version to stay on it." IsEnabled="{Binding IsStopped}"/>
@@ -145,10 +157,10 @@
             <Border Classes="card">
               <StackPanel Spacing="10">
                 <TextBlock Classes="h2" Text="Automatic updates"/>
-                <CheckBox Content="Keep Cameo-MCV itself up to date" ToolTip.Tip="Checks once an hour and restarts into a new version when nobody is on the server." IsChecked="{Binding Profile.UpdateApp}" Click="OnSettingChanged"/>
+                <CheckBox Content="Keep Cameo-MCV itself up to date" ToolTip.Tip="Checks once an hour and restarts into a new version when nobody is on the server." IsChecked="{Binding AppProfile.UpdateApp}" IsEnabled="{Binding IsPrimary}" Click="OnSettingChanged"/>
                 <TextBlock Classes="hint" Text="{Binding AppVersionText}"/>
-                <CheckBox Content="Keep the server up to date while it runs" ToolTip.Tip="Looks for a new build on the schedule below and downloads it." IsChecked="{Binding Profile.AutoUpdate}" Click="OnSettingChanged"/>
-                <CheckBox Content="Delete old downloads, keeping the two newest" ToolTip.Tip="Frees disk space. Only builds this app downloaded are removed." IsChecked="{Binding Profile.DeleteOldDownloads}" Click="OnSettingChanged"/>
+                <CheckBox Content="Keep the server up to date while it runs" ToolTip.Tip="Looks for a new build on the schedule below and downloads it." IsChecked="{Binding Profile.AutoUpdate}" IsEnabled="{Binding IsEditable}" Click="OnSettingChanged"/>
+                <CheckBox Content="Delete old downloads, keeping the two newest" ToolTip.Tip="Frees disk space. Only builds this app downloaded are removed." IsChecked="{Binding AppProfile.DeleteOldDownloads}" IsEnabled="{Binding IsPrimary}" Click="OnSettingChanged"/>
                 <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto" RowSpacing="10">
                   <TextBlock Classes="label" Text="Check every (minutes)"/>
                   <NumericUpDown Grid.Column="1" Value="{Binding CheckMinutes}" ToolTip.Tip="From 5 to 1440 minutes." Minimum="5" Maximum="1440" Increment="5"
@@ -166,14 +178,72 @@
                 <TextBlock Classes="hint" Text="{Binding LibraryFolder, StringFormat='Downloads: {0}'}"/>
                 <TextBlock Classes="hint" Text="{Binding DataFolderText}"/>
                 <CheckBox Content="Use the game's OpenRA data folder, as the old launcher did" ToolTip.Tip="Keeps replays, logs and the message of the day where your game keeps them. Beta always uses its own folder." IsChecked="{Binding UseGameData}"
-                          IsEnabled="{Binding IsStopped}"/>
+                          IsEnabled="{Binding IsStopped}" IsVisible="{Binding IsPrimary}"/>
                 <WrapPanel ItemSpacing="8" LineSpacing="8">
+                  <Button Content="Add a build folder..." Click="OnAddBuildFolder"
+                          ToolTip.Tip="Host from an unpacked build on this PC, such as a test build a developer sent you."/>
                   <Button Content="Change download folder..." ToolTip.Tip="Where new builds are saved." Click="OnPickLibrary" IsEnabled="{Binding IsStopped}"/>
                   <Button Content="Server data" ToolTip.Tip="Opens the folder with this server's logs, maps and replays." Command="{Binding OpenDataCommand}"/>
                   <Button Content="Replays" ToolTip.Tip="Opens the replays the server has saved." Command="{Binding OpenReplaysCommand}"/>
                   <Button Content="Maps" ToolTip.Tip="Opens the custom maps the server can use. Add your own here." Command="{Binding OpenMapsCommand}"/>
                   <Button Content="Import server-config.ini..." ToolTip.Tip="Takes over the settings of an old batch launcher." Click="OnImportIni" IsEnabled="{Binding IsStopped}"/>
                 </WrapPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Servers">
+        <ScrollViewer>
+          <StackPanel Spacing="12" Margin="0,12,0,0">
+            <Border Classes="card">
+              <StackPanel Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <TextBlock Classes="label" Text="Number of servers"/>
+                  <NumericUpDown Value="{Binding Fleet.Count}" Minimum="1" Maximum="16" FormatString="0" Width="150"
+                                 ToolTip.Tip="Run up to 16 servers from this window."/>
+                  <Button Classes="go" Content="Start all" Command="{Binding Fleet.StartAllCommand}"
+                          ToolTip.Tip="Starts every server that is not running."/>
+                  <Button Classes="danger" Content="Stop all" Command="{Binding Fleet.StopAllCommand}"
+                          ToolTip.Tip="Stops every server and disconnects everyone."/>
+                </StackPanel>
+                <CheckBox Content="Same settings for every server" IsChecked="{Binding Fleet.SameSettings}"
+                          ToolTip.Tip="Every server copies Server 1, with numbered names and the next port up. Turning this off lets you set each one up separately."/>
+                <TextBlock Classes="hint" Text="Type over a name to give that server its own. Forward every port on your router."/>
+                <TextBlock Text="{Binding Fleet.Notice}" Foreground="{DynamicResource CameoAccent}" TextWrapping="Wrap"
+                           IsVisible="{Binding Fleet.Notice.Length}"/>
+              </StackPanel>
+            </Border>
+            <ItemsControl ItemsSource="{Binding Fleet.Rows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="app:ServerRow">
+                  <Border Classes="card" Padding="12" Margin="0,0,0,8">
+                    <Grid ColumnDefinitions="36,*,110,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+                      <TextBlock Grid.RowSpan="2" Text="{Binding Number}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+                      <TextBox Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=LostFocus}" MaxLength="100"
+                               ToolTip.Tip="This server's name in the server list. Clear it to go back to the numbered name."/>
+                      <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint" Text="{Binding Info}"/>
+                      <Border Grid.Column="2" Grid.RowSpan="2" CornerRadius="10" Padding="10,2" HorizontalAlignment="Center"
+                              VerticalAlignment="Center" Background="{Binding StateColor}">
+                        <TextBlock Text="{Binding State}" Foreground="White" FontWeight="SemiBold" FontSize="11"/>
+                      </Border>
+                      <StackPanel Grid.Column="3" Grid.RowSpan="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Button Classes="go" Content="Start" Command="{Binding StartCommand}" IsVisible="{Binding IsStopped}" Width="64"/>
+                        <Button Classes="danger" Content="Stop" Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}" Width="64"/>
+                        <Button Content="Settings" Click="OnEditServer" ToolTip.Tip="Show this server's settings and log."/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border Classes="card">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="h2" Text="What it takes to run them"/>
+                <TextBlock TextWrapping="Wrap" Text="{Binding Fleet.Guidance}"/>
+                <TextBlock TextWrapping="Wrap" Text="{Binding Fleet.TotalUsage}" IsVisible="{Binding Fleet.TotalUsage.Length}"/>
+                <TextBlock TextWrapping="Wrap" Classes="hint" Text="Rest assured: lots of game optimization and efficiency updates are coming."/>
               </StackPanel>
             </Border>
           </StackPanel>

@@ -5,6 +5,9 @@ using System.Runtime.InteropServices;
 
 namespace CameoMCV.Core;
 
+/// <summary>Processor time used so far and memory in use now.</summary>
+public readonly record struct ProcessUsage(TimeSpan Cpu, long Memory);
+
 /// <summary>One run of a server program.</summary>
 public interface IServerProcess : IDisposable
 {
@@ -15,6 +18,9 @@ public interface IServerProcess : IDisposable
     event Action<int>? Exited;
 
     void Start();
+
+    /// <summary>What the running program costs, or null when that is not known.</summary>
+    ProcessUsage? Usage => null;
 
     /// <summary>Ends the program and whatever it started, and waits for it to be gone.</summary>
     void Stop();
@@ -71,6 +77,24 @@ internal sealed class SystemServerProcess : IServerProcess
 
     public event Action<string>? Output;
     public event Action<int>? Exited;
+
+    public ProcessUsage? Usage
+    {
+        get
+        {
+            try
+            {
+                if (!_started || _process.HasExited)
+                    return null;
+                _process.Refresh();
+                return new ProcessUsage(_process.TotalProcessorTime, _process.WorkingSet64);
+            }
+            catch (Exception e) when (e is InvalidOperationException or Win32Exception)
+            {
+                return null;
+            }
+        }
+    }
 
     public void Start()
     {

@@ -2,11 +2,15 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 
 namespace CameoMCV.App;
 
 public partial class MainWindow : Window
 {
+    private FleetViewModel? _fleet;
+    private bool _rebinding;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -21,9 +25,31 @@ public partial class MainWindow : Window
 
     private MainViewModel Model => (MainViewModel)DataContext!;
 
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_fleet is null && DataContext is MainViewModel model)
+        {
+            _fleet = model.Fleet;
+            _fleet.PageChanged += page => Dispatcher.UIThread.Post(() => Rebind(page));
+        }
+    }
+
+    /// <summary>
+    /// Several controls bind straight to a settings object, so the whole window is rebound to show
+    /// another server, or the same one after its settings changed underneath.
+    /// </summary>
+    private void Rebind(MainViewModel page)
+    {
+        _rebinding = true;
+        DataContext = null;
+        DataContext = page;
+        _rebinding = false;
+    }
+
     protected override void OnClosing(WindowClosingEventArgs e)
     {
-        if (DataContext is MainViewModel model && e.CloseReason == WindowCloseReason.WindowClosing && !model.ConfirmClose())
+        if (DataContext is MainViewModel model && e.CloseReason == WindowCloseReason.WindowClosing && !model.Fleet.ConfirmClose())
             e.Cancel = true;
         base.OnClosing(e);
     }
@@ -31,7 +57,7 @@ public partial class MainWindow : Window
     // The settings controls write straight into the profile; this saves it.
     private void OnSettingChanged(object? sender, RoutedEventArgs e)
     {
-        if (IsLoaded && DataContext is MainViewModel model)
+        if (IsLoaded && !_rebinding && DataContext is MainViewModel model)
             model.Changed();
     }
 
@@ -50,11 +76,23 @@ public partial class MainWindow : Window
     {
         var model = Model;
         model.ImportIni(path);
+        Rebind(model);
+    }
 
-        // Several controls bind straight to the profile object, which is the same one as before,
-        // so rebind the window to show what was imported.
-        DataContext = null;
-        DataContext = model;
+    private void OnEditServer(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: ServerRow row })
+        {
+            Model.Fleet.Show(row.Server);
+            this.FindControl<TabControl>("Tabs")!.SelectedIndex = 0;
+        }
+    }
+
+    private async void OnAddBuildFolder(object? sender, RoutedEventArgs e)
+    {
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Folder with an unpacked Cameo build" });
+        if (folders.Count > 0 && folders[0].TryGetLocalPath() is { } path)
+            Model.AddBuildFolder(path);
     }
 
     private async void OnPickLibrary(object? sender, RoutedEventArgs e)

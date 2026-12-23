@@ -27,12 +27,12 @@ public partial class App : Application
             desktop = running;
             var options = StartOptions.Parse(desktop.Args ?? Array.Empty<string>());
             var session = CreateSession(new McvPaths(profileDir: options.ProfileDir));
-            var model = new MainViewModel(session);
-            desktop.MainWindow = new MainWindow { DataContext = model };
+            var fleet = new FleetViewModel(session);
+            desktop.MainWindow = new MainWindow { DataContext = fleet.Current };
             var arguments = desktop.Args ?? Array.Empty<string>();
             session.AppRestartRequested += executable => Restart(desktop, session, executable, arguments);
             desktop.Exit += (_, _) => session.Dispose();
-            model.Begin(options.Start);
+            fleet.Begin(options.StartServers);
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -43,10 +43,11 @@ public partial class App : Application
         string executable, string[] arguments)
     {
         var info = new ProcessStartInfo(executable) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(executable)! };
-        foreach (var argument in arguments.Where(a => a != "--start" && a != Program.AfterUpdate))
+        foreach (var argument in arguments.Where(a => a != "--start" && !a.StartsWith("--start=") && a != Program.AfterUpdate))
             info.ArgumentList.Add(argument);
-        if (session.Server.IsRunning)
-            info.ArgumentList.Add("--start");
+        var running = session.Servers.Where(s => s.Server.IsRunning).Select(s => s.Number).ToArray();
+        if (running.Length > 0)
+            info.ArgumentList.Add("--start=" + string.Join(",", running));
         info.ArgumentList.Add(Program.AfterUpdate);
 
         try

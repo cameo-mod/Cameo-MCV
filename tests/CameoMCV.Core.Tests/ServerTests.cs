@@ -246,6 +246,21 @@ public class BuildDiscoveryTests : Scratch
     }
 }
 
+public class PlaytestBuildTests : Scratch
+{
+    [Fact]
+    public void AHandPackedTestBuild_CountsAsBeta_UnderItsOwnName()
+    {
+        var dir = Build(Path.Combine("v", "Cameo"));
+        File.WriteAllLines(Path.Combine(dir, "README_PLAYTEST.txt"),
+            new[] { "Cameo DEV playtest Cameo-DEV-20261223-220906-ae561dc0", "Mod ae561dc0" });
+
+        var build = Assert.Single(BuildDiscovery.Find(new[] { new BuildRoot(Path.Combine(Root, "v"), "your folder") }));
+
+        Assert.Equal(("Cameo-DEV-20261223-220906-ae561dc0", ReleaseChannel.Beta), (build.Tag, build.Channel));
+    }
+}
+
 public class ControllerTests : Scratch
 {
     private readonly FakeHost _host = new();
@@ -596,6 +611,152 @@ public class SessionTests : Scratch
 
         Assert.Equal("Relay rules", session.Profile.Motd);
     }
+
+    private async Task<McvSession> TwoServers(string name = "MisledCameo US West")
+    {
+        _feed.Tags[ReleaseChannel.Stable].Add("playtest-20261201");
+        var session = Session();
+        session.Profile.Name = name;
+        session.SetCount(2);
+        await session.CheckForUpdatesAsync();
+        return session;
+    }
+
+    [Fact]
+    public void OneServer_KeepsItsNameAndPort()
+    {
+        using var session = Session();
+        session.Profile.Name = "MisledCameo US West";
+
+        var only = Assert.Single(session.Servers);
+        Assert.Equal(("MisledCameo US West", 1234), (session.Effective(only).Name, session.Effective(only).Port));
+    }
+
+    [Fact]
+    public async Task SameSettings_NumberTheNames_CountThePortsUp_AndKeepDataApart()
+    {
+        using var session = await TwoServers();
+        session.Profile.Password = "hunter2";
+
+        session.StartAll();
+
+        Assert.Equal(2, _host.Started.Count);
+        var (one, two) = (_host.Started[0].Arguments, _host.Started[1].Arguments);
+        Assert.Contains("Server.Name=MisledCameo US West #1", one);
+        Assert.Contains("Server.Name=MisledCameo US West #2", two);
+        Assert.Contains("Server.ListenPort=1234", one);
+        Assert.Contains("Server.ListenPort=1235", two);
+        Assert.Contains("Server.Password=hunter2", two);
+        Assert.NotEqual(one.Single(a => a.StartsWith("Engine.SupportDir=")), two.Single(a => a.StartsWith("Engine.SupportDir=")));
+    }
+
+    [Fact]
+    public async Task TheirOwnSettings_StartFromWhatTheyShared_AndThenDiffer()
+    {
+        using var session = await TwoServers();
+
+        session.SetSameSettings(false);
+        session.Servers[1].Profile.Name = "Beginners only";
+        session.Servers[1].Profile.Password = "new";
+
+        Assert.Equal("MisledCameo US West #1", session.Effective(session.Servers[0]).Name);
+        Assert.Equal(("Beginners only", 1235, "new"),
+            (session.Effective(session.Servers[1]).Name, session.Effective(session.Servers[1]).Port, session.Effective(session.Servers[1]).Password));
+        Assert.Equal("", session.Profile.Password);
+    }
+
+    [Fact]
+    public async Task TwoServersOnOnePort_AreRefused()
+    {
+        using var session = await TwoServers();
+        session.SetSameSettings(false);
+        session.Servers[1].Profile.Port = 1234;
+
+        Assert.False(session.Start(session.Servers[1]));
+        Assert.Contains("port 1234", session.Problem(session.Servers[1]));
+        Assert.Empty(_host.Started);
+    }
+
+    [Fact]
+    public async Task FewerServers_KeepTheirSettings_AndARunningOneIsNotRemoved()
+    {
+        using var session = await TwoServers();
+        session.SetSameSettings(false);
+        session.Servers[1].Profile.Name = "Keep me";
+        session.Servers[1].Save();
+        session.Start(session.Servers[1]);
+
+        Assert.False(session.SetCount(1));
+        session.Servers[1].Server.Stop();
+        Assert.True(session.SetCount(1));
+        session.SetCount(2);
+
+        Assert.Equal("Keep me", session.Servers[1].Profile.Name);
+    }
+
+    [Fact]
+    public async Task TheSetup_SurvivesARestartOfTheApp()
+    {
+        using (var first = await TwoServers())
+            first.Save();
+
+        using var second = Session();
+
+        Assert.Equal(2, second.Servers.Count);
+        Assert.Equal("MisledCameo US West #2", second.Effective(second.Servers[1]).Name);
+    }
+
+    [Fact]
+    public async Task OneDownload_UpdatesEveryServer_EachWhenItIsFree()
+    {
+        using var session = await TwoServers();
+        session.StartAll();
+        await session.TickAsync();
+        _host.Started[0].Say("Ada has joined the game.");
+        _host.Started[0].Say("Game started.");
+
+        _feed.Tags[ReleaseChannel.Stable].Insert(0, "playtest-20261226");
+        _now += TimeSpan.FromMinutes(16);
+        await session.TickAsync();
+
+        Assert.Equal("playtest-20261201", session.Servers[0].Server.Running!.Tag);
+        Assert.Equal("playtest-20261226", session.Servers[1].Server.Running!.Tag);
+    }
+
+    [Fact]
+    public async Task AServerCanHaveItsOwnName_WhileTheRestStaysShared()
+    {
+        using var session = await TwoServers();
+        session.Profile.Password = "hunter2";
+
+        session.SetName(session.Servers[1], "MisledCameo Beginners");
+
+        Assert.Equal("MisledCameo US West #1", session.Effective(session.Servers[0]).Name);
+        Assert.Equal(("MisledCameo Beginners", "hunter2"),
+            (session.Effective(session.Servers[1]).Name, session.Effective(session.Servers[1]).Password));
+
+        session.SetName(session.Servers[1], "");
+        Assert.Equal("MisledCameo US West #2", session.Effective(session.Servers[1]).Name);
+    }
+
+    [Fact]
+    public async Task OwnNames_SurviveTurningSharedSettingsOffAndOn()
+    {
+        using var session = await TwoServers();
+        session.SetName(session.Servers[1], "Beginners");
+
+        session.SetSameSettings(false);
+        session.SetSameSettings(true);
+
+        Assert.Equal(new[] { "MisledCameo US West #1", "Beginners" },
+            session.Servers.Select(s => session.Effective(s).Name));
+    }
+
+    [Theory]
+    [InlineData("Relay", "Relay #3")]
+    [InlineData("Relay #1", "Relay #3")]
+    public void ANumberAlreadyInTheName_IsReplaced(string name, string expected)
+        => Assert.Equal(expected, FleetSettings.Numbered(name, 3));
 
     [Fact]
     public async Task DownloadsStableByDefault_AndRunsIt()

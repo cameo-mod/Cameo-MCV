@@ -20,7 +20,15 @@ The window shows whether the server is in the lobby or in a match and who is con
 
 Players can join only a server running the same build. A new server uses the Stable channel. To host test builds, pick Beta on the Version page. Beta keeps its data apart from your Stable server.
 
-Cameo-MCV downloads new builds and restarts for them between matches. It updates itself when nobody is connected and restarts the server after a crash. On a machine nobody sits at, start it with `--start`. Add `--profile <folder>` to run a second server.
+Cameo-MCV downloads new builds and restarts for them between matches. It updates itself when nobody is connected and restarts the server after a crash. On a machine nobody sits at, start it with `--start`.
+
+## Several servers
+
+![Two servers on the Servers tab](docs/servers.png)
+
+One window runs up to 16. They can share one set of settings, with numbered names and ports counting up, or each be set up on its own. Idle servers measured 420 to 600 MB of memory each on a Ryzen 9 5900X, so allow about 0.6 GB per server. The [full guide](src/CameoMCV.App/PackageREADME.txt) has the rest of the figures.
+
+Rest assured: lots of game optimization and efficiency updates are coming.
 
 The [full guide](src/CameoMCV.App/PackageREADME.txt) covers port forwarding, CGNAT and troubleshooting. It is in the download as `README.txt`.
 

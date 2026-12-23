@@ -25,6 +25,9 @@ public sealed class ServerProfile
     public const int MaxCheckMinutes = 1440;
 
     public string Name { get; set; } = "My Cameo Server";
+    /// <summary>A name the player typed for one server while servers otherwise share settings.</summary>
+    public string? CustomName { get; set; }
+
     public int Port { get; set; } = 1234;
     public string Password { get; set; } = "";
     public string Motd { get; set; } = "Welcome, have fun and good luck!";
@@ -223,6 +226,9 @@ public sealed class ServerProfile
         WriteIndented = true,
         Converters = { new JsonStringEnumConverter() },
     };
+
+    public ServerProfile Clone()
+        => JsonSerializer.Deserialize<ServerProfile>(JsonSerializer.Serialize(this, Json), Json)!;
 
     public static ServerProfile Load(string file)
     {

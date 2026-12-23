@@ -46,6 +46,7 @@ public sealed class ServerController : IDisposable
     public bool IsRunning { get { lock (_gate) return _resolve is not null; } }
     public bool RestartPending { get { lock (_gate) return _restartAfterMatch; } }
     public DateTimeOffset? StartedAt { get; private set; }
+    public ProcessUsage? Usage { get { lock (_gate) return _process?.Usage; } }
 
     /// <summary>Why the server is not running, when it stopped on its own or could not start.</summary>
     public string? Problem { get; private set; }

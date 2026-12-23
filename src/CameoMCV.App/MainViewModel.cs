@@ -21,25 +21,33 @@ public partial class MainViewModel : ObservableObject
     private const int LogLines = 400;
 
     private readonly McvSession _session;
+    private readonly ServerInstance _server;
     private readonly Queue<string> _log = new();
-    private readonly ConfirmationGate _closeGate = new(TimeSpan.FromSeconds(8));
-    private readonly Progress<InstallProgress> _progress;
-    private DispatcherTimer? _timer;
     private bool _filling;
 
-    public MainViewModel(McvSession session)
+    public MainViewModel(McvSession session, ServerInstance server, FleetViewModel fleet)
     {
         _session = session;
-        _progress = new Progress<InstallProgress>(ShowProgress);
+        _server = server;
+        Fleet = fleet;
         Channels = session.Updater.Channels;
-        session.LineLogged += line => Dispatcher.UIThread.Post(() => AppendLog(line));
-        session.Server.Changed += () => Dispatcher.UIThread.Post(Refresh);
-        Notice = session.StartupNotice;
-        _ = ReloadVersionsAsync();
+        server.LineLogged += line => Dispatcher.UIThread.Post(() => AppendLog(line));
+        server.Server.Changed += () => Dispatcher.UIThread.Post(Refresh);
         Refresh();
     }
 
-    public ServerProfile Profile => _session.Profile;
+    public FleetViewModel Fleet { get; }
+
+    /// <summary>What this server runs with; the same object as its saved settings unless it copies server 1.</summary>
+    public ServerProfile Profile => _session.IsCopy(_server) ? _session.Effective(_server) : _server.Profile;
+
+    /// <summary>Settings that belong to the app, not to one server.</summary>
+    public ServerProfile AppProfile => _session.Profile;
+
+    public bool IsEditable => !_session.IsCopy(_server);
+    public bool IsCopy => !IsEditable;
+    public bool IsPrimary => _server.Number == 1;
+    public string DisplayName => _session.Effective(_server).Name;
     public IReadOnlyList<ReleaseChannel> Channels { get; }
     public IReadOnlyList<UpdatePolicy> Policies { get; } = Enum.GetValues<UpdatePolicy>();
     public ObservableCollection<VersionChoice> Versions { get; } = new();
@@ -69,7 +77,7 @@ public partial class MainViewModel : ObservableObject
 
             Profile.Channel = value;
             Profile.PinnedTag = null; // a tag belongs to the channel it came from
-            _session.Save();
+            _server.Save();
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsBeta));
             OnPropertyChanged(nameof(DataFolderText));
@@ -98,9 +106,9 @@ public partial class MainViewModel : ObservableObject
         set { if (value is { } v) { Profile.CheckMinutes = (int)v; Changed(); } }
     }
 
-    public string LibraryFolder => Profile.LibraryFolder ?? _session.Paths.Home;
+    public string LibraryFolder => _session.Profile.LibraryFolder ?? _session.Paths.Home;
 
-    public string DataFolderText => "Server data: " + _session.SupportDir(Profile.Channel);
+    public string DataFolderText => "Server data: " + _session.SupportDir(_server, Profile.Channel);
 
     public string AppVersionText => AppVersion.IsRelease
         ? "Cameo-MCV " + AppVersion.Raw
@@ -108,10 +116,10 @@ public partial class MainViewModel : ObservableObject
 
     public bool UseGameData
     {
-        get => _session.UsesGameData;
+        get => IsPrimary && _session.UsesGameData;
         set
         {
-            if (value == _session.UsesGameData)
+            if (!IsPrimary || value == _session.UsesGameData)
                 return;
 
             _session.UseGameData(value);
@@ -126,11 +134,12 @@ public partial class MainViewModel : ObservableObject
         get => Profile.Motd;
         set
         {
-            if (value is null || value == Profile.Motd)
+            if (value is null || value == Profile.Motd || !IsEditable)
                 return;
 
             Profile.Motd = value;
-            _session.SaveMotd();
+            if (IsPrimary)
+                _session.SaveMotd();
             Changed();
         }
     }
@@ -140,64 +149,55 @@ public partial class MainViewModel : ObservableObject
         if (_filling || value is null)
             return;
 
+        if (!IsEditable)
+            return;
+
         Profile.PinnedTag = value.Tag;
-        _session.Save();
+        _server.Save();
         Refresh();
     }
 
     /// <summary>Saves after a control bound straight to <see cref="Profile"/> was used.</summary>
     public void Changed()
     {
-        _session.Save();
+        if (IsEditable)
+            _server.Save();
+        if (IsPrimary)
+            _session.Save(); // app-wide boxes write into server 1's settings
         if (IsRunning)
             Notice = "Changes apply the next time the server starts.";
         Refresh();
-    }
-
-    public void Begin(bool startServer)
-    {
-        _timer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, async (_, _) =>
-        {
-            await _session.TickAsync(_progress);
-            Refresh();
-        });
-        _timer.Start();
-
-        if (startServer)
-            Start();
     }
 
     [RelayCommand]
     private void Start()
     {
         Notice = _session.RetireOldUpdater() ?? "";
-        if (Profile.Validate() is { Count: > 0 } errors)
-            Notice = string.Join(" ", errors);
-        else if (!_session.Start())
+        if (!_session.Start(_server))
         {
-            Notice = _session.Server.Problem ?? "The server could not be started.";
+            Notice = _session.Problem(_server) ?? _server.Server.Problem ?? "The server could not be started.";
             if (Profile.ImportedFrom is not null && Notice.Contains("already in use"))
                 Notice += " If your old launcher's window is still open, close it.";
         }
-        Refresh();
+        Fleet.Refresh();
     }
 
     [RelayCommand]
     private void Stop()
     {
-        _session.Server.Stop();
+        _server.Server.Stop();
         Notice = "";
-        Refresh();
+        Fleet.Refresh();
     }
 
     [RelayCommand]
-    private void Restart() => _session.Server.Restart(waitForMatch: false);
+    private void Restart() => _server.Server.Restart(waitForMatch: false);
 
     [RelayCommand]
     private async Task CheckNowAsync()
     {
         IsDownloading = true;
-        await _session.CheckForUpdatesAsync(_progress);
+        await _session.CheckForUpdatesAsync(new Progress<InstallProgress>(ShowProgress), _server);
         IsDownloading = false;
         ProgressValue = 0;
         await ReloadVersionsAsync();
@@ -208,16 +208,16 @@ public partial class MainViewModel : ObservableObject
     private void CancelDownload() => _session.CancelDownload();
 
     [RelayCommand]
-    private void OpenData() => Open(_session.SupportDir(Profile.Channel));
+    private void OpenData() => Open(_session.SupportDir(_server, Profile.Channel));
 
     [RelayCommand]
-    private void OpenReplays() => Open(Path.Combine(_session.SupportDir(Profile.Channel), "Replays"));
+    private void OpenReplays() => Open(Path.Combine(_session.SupportDir(_server, Profile.Channel), "Replays"));
 
     [RelayCommand]
-    private void OpenMaps() => Open(Path.Combine(_session.SupportDir(Profile.Channel), "maps", "cameo"));
+    private void OpenMaps() => Open(Path.Combine(_session.SupportDir(_server, Profile.Channel), "maps", "cameo"));
 
     [RelayCommand]
-    private void OpenLogs() => Open(Path.GetDirectoryName(_session.Paths.LogFile)!);
+    private void OpenLogs() => Open(Path.GetDirectoryName(_server.Paths.LogFile)!);
 
     [RelayCommand]
     private void OpenAppFolder() => Open(AppContext.BaseDirectory);
@@ -251,13 +251,13 @@ public partial class MainViewModel : ObservableObject
 
     public void ImportIni(string file)
     {
-        Notice = _session.TakeOver(file) ? "Settings imported." : "Could not read that file.";
+        Notice = _session.TakeOver(file, _server) ? "Settings imported." : "Could not read that file.";
         Refresh();
     }
 
     public void SetLibraryFolder(string folder)
     {
-        Profile.LibraryFolder = folder;
+        _session.Profile.LibraryFolder = folder;
         _session.Save();
         _session.Rescan();
         OnPropertyChanged(nameof(LibraryFolder));
@@ -265,18 +265,22 @@ public partial class MainViewModel : ObservableObject
         Refresh();
     }
 
-    /// <summary>False the first time while a server runs, so one stray click does not stop it.</summary>
-    public bool ConfirmClose()
+    /// <summary>Adds a folder holding an unpacked build, such as a test build a developer sent.</summary>
+    public void AddBuildFolder(string folder)
     {
-        if (!_session.Server.IsRunning || _closeGate.Confirm("close", DateTimeOffset.UtcNow))
-            return true;
-
-        _closeGate.Arm("close", DateTimeOffset.UtcNow);
-        Notice = "Closing stops the server. Close again to confirm.";
-        return false;
+        if (!_session.Profile.ExtraInstallFolders.Contains(folder, StringComparer.OrdinalIgnoreCase))
+            _session.Profile.ExtraInstallFolders.Add(folder);
+        _session.Save();
+        _session.Rescan();
+        var found = _session.Builds.Where(b => b.Dir.StartsWith(Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase)).ToList();
+        Notice = found.Count == 0
+            ? "No server build in that folder (it needs OpenRA.Server.exe)."
+            : "Added " + string.Join(", ", found.Select(b => $"{b.Tag} ({b.Channel})")) + ".";
+        _ = ReloadVersionsAsync();
+        Refresh();
     }
 
-    private async Task ReloadVersionsAsync()
+    public async Task ReloadVersionsAsync()
     {
         var channel = Profile.Channel;
         var published = new List<string>();
@@ -311,7 +315,7 @@ public partial class MainViewModel : ObservableObject
         Refresh();
     }
 
-    private void ShowProgress(InstallProgress p)
+    public void ShowProgress(InstallProgress p)
     {
         if (p.Phase == InstallPhase.Downloading && p.TotalBytes > 0)
         {
@@ -324,24 +328,27 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    private void Refresh()
+    public static (string Text, string Color) Describe(ServerPhase phase) => phase switch
     {
-        var server = _session.Server;
+        ServerPhase.Starting => ("Starting", "#C48F1B"),
+        ServerPhase.Lobby => ("Lobby open", "#2E8B57"),
+        ServerPhase.InMatch => ("Match running", "#3B7DD8"),
+        _ => ("Stopped", "#6B7787"),
+    };
+
+    public void Refresh()
+    {
+        var server = _server.Server;
         IsRunning = server.IsRunning;
         IsStopped = !IsRunning;
         IsDownloading = _session.IsDownloading;
         if (!IsDownloading)
             UpdateStatus = _session.UpdateStatus;
 
-        (PhaseText, PhaseColor) = server.Phase switch
-        {
-            ServerPhase.Starting => ("Starting", "#C48F1B"),
-            ServerPhase.Lobby => ("Lobby open", "#2E8B57"),
-            ServerPhase.InMatch => ("Match running", "#3B7DD8"),
-            _ => ("Stopped", "#6B7787"),
-        };
+        (PhaseText, PhaseColor) = Describe(server.Phase);
+        OnPropertyChanged(nameof(DisplayName));
 
-        var build = server.Running ?? _session.NextBuild;
+        var build = server.Running ?? _session.NextBuildFor(_server);
         BuildText = build?.Tag ?? "No build installed";
         Detail = server.Problem
             ?? (server.RestartPending ? "Restarting for an update when this match ends."

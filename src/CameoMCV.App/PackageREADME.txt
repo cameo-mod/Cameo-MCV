@@ -29,6 +29,33 @@ in Documents and in Downloads. You can also use "Import server-config.ini" on
 the Version page.
 
 
+Run several servers
+-------------------
+On the Servers tab, raise "Number of servers" (up to 16). With "Same settings
+for every server" ticked, they all copy Server 1: a name of "MisledCameo US
+West" becomes "MisledCameo US West #1" and "MisledCameo US West #2", on ports
+1234 and 1235. Type over any name to give that server its own. Untick the box to
+set each server up separately, including its channel. Forward every port on your
+router.
+
+
+What it takes to run them
+-------------------------
+Measured on December 23rd, 2026, on a 12-core Ryzen 9 5900X with 32 GB of
+memory, with servers waiting in their lobbies:
+
+  memory   420 to 600 MB for each server
+  start    about one processor core for half a minute
+  waiting  usually under 3% of one core; one reading reached 20%
+
+Allow about 0.6 GB of free memory for each server. A server passes players'
+orders along and does not run the battle itself, so matches are simulated on the
+players' computers. Load during a match has not been measured yet. The Servers
+tab shows what your own servers are using.
+
+Rest assured: lots of game optimization and efficiency updates are coming.
+
+
 Let players in
 --------------
 Players outside your home network need the port (TCP, 1234 unless you change
@@ -77,13 +104,11 @@ itself up to date" to turn this off.
 
 Run it unattended
 -----------------
-  Cameo-MCV.exe --start              start the server as soon as the app opens
-  Cameo-MCV.exe --profile D:\srv2    run a second server with its own settings
+  Cameo-MCV.exe --start              start every server as the app opens
+  Cameo-MCV.exe --start=1,3          start only those
+  Cameo-MCV.exe --profile D:\other   keep settings in another folder
 
-You can also copy the app to another folder and make an empty folder named
-"profile" inside it. That copy keeps its own settings there.
-
-Closing the window stops the server.
+Closing the window stops every server.
 
 
 If something goes wrong
