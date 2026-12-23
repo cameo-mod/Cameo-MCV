@@ -1,0 +1,214 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:CameoMCV.App"
+        x:Class="CameoMCV.App.MainWindow"
+        x:DataType="app:MainViewModel"
+        Icon="/Assets/cameo.ico"
+        Width="940" Height="700" MinWidth="820" MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        Title="Cameo-MCV">
+
+  <Grid Margin="16" RowDefinitions="Auto,Auto,*" RowSpacing="12">
+
+    <!-- Status header -->
+    <Border Grid.Row="0" Classes="card">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel Spacing="6">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Classes="h1" Text="CAMEO-MCV"/>
+            <Border CornerRadius="10" Padding="10,2" VerticalAlignment="Center" Background="{Binding PhaseColor}">
+              <TextBlock Text="{Binding PhaseText}" Foreground="White" FontWeight="SemiBold"/>
+            </Border>
+            <Border Classes="badge" IsVisible="{Binding IsBeta}">
+              <TextBlock Text="BETA"/>
+            </Border>
+          </StackPanel>
+          <TextBlock Text="{Binding ServerName}" FontSize="15" TextTrimming="CharacterEllipsis"/>
+          <StackPanel Orientation="Horizontal" Spacing="16">
+            <TextBlock Classes="label" Text="{Binding BuildText}"/>
+            <TextBlock Classes="label" Text="{Binding PlayersText}"/>
+          </StackPanel>
+          <TextBlock Classes="label" Text="{Binding Detail}" TextWrapping="Wrap"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="go" Content="Start server" Width="170" Height="44" FontSize="15" FontWeight="Bold"
+                  Command="{Binding StartCommand}" IsVisible="{Binding IsStopped}"/>
+          <Button Classes="danger" Content="Stop server" Width="170" Height="44" FontSize="15" FontWeight="Bold"
+                  Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}"/>
+          <Button Content="Restart now" Width="170" Command="{Binding RestartCommand}" IsVisible="{Binding IsRunning}"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <StackPanel Grid.Row="1" Spacing="8">
+      <Border Classes="betaStrip" IsVisible="{Binding IsBeta}">
+        <TextBlock TextWrapping="Wrap" Text="Beta is a test build. Only players on Beta can join, and its data is kept apart from your stable server."/>
+      </Border>
+      <TextBlock Text="{Binding Notice}" Foreground="{DynamicResource CameoAccent}" TextWrapping="Wrap"
+                 IsVisible="{Binding Notice.Length}"/>
+    </StackPanel>
+
+    <TabControl Grid.Row="2">
+
+      <TabItem Header="Server">
+        <ScrollViewer>
+          <StackPanel Spacing="12" Margin="0,12,0,0">
+            <Border Classes="card">
+              <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+                <TextBlock Classes="label" Text="Server name"/>
+                <TextBox Grid.Column="1" Text="{Binding ServerName}" MaxLength="100"/>
+                <TextBlock Grid.Row="1" Classes="label" Text="Port (TCP)"/>
+                <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding Port}" Minimum="1" Maximum="65535"
+                               FormatString="0" HorizontalAlignment="Left" Width="170"/>
+                <TextBlock Grid.Row="2" Classes="label" Text="Password"/>
+                <TextBox Grid.Row="2" Grid.Column="1" PasswordChar="●" PlaceholderText="Leave empty for an open server"
+                         Text="{Binding Profile.Password}" LostFocus="OnSettingChanged"/>
+                <TextBlock Grid.Row="3" Classes="label" Text="Message of the day"/>
+                <TextBox Grid.Row="3" Grid.Column="1" AcceptsReturn="True" Height="70" TextWrapping="Wrap"
+                         Text="{Binding Motd, UpdateSourceTrigger=LostFocus}"/>
+                <TextBlock Grid.Row="4" Classes="label" Text="Starting map (hash)"/>
+                <TextBox Grid.Row="4" Grid.Column="1" PlaceholderText="Empty lets the server choose"
+                         Text="{Binding Profile.Map}" LostFocus="OnSettingChanged"/>
+              </Grid>
+            </Border>
+            <Border Classes="card">
+              <WrapPanel ItemSpacing="24" LineSpacing="4">
+                <CheckBox Content="List publicly online" IsChecked="{Binding Profile.AdvertiseOnline}" Click="OnSettingChanged"/>
+                <CheckBox Content="List on the local network" IsChecked="{Binding Profile.AdvertiseOnLocalNetwork}" Click="OnSettingChanged"/>
+                <CheckBox Content="Forward the port by UPnP" IsChecked="{Binding Profile.DiscoverNatDevices}" Click="OnSettingChanged"/>
+                <CheckBox Content="Allow one player with bots" IsChecked="{Binding Profile.EnableSingleplayer}" Click="OnSettingChanged"/>
+                <CheckBox Content="Record replays" IsChecked="{Binding Profile.RecordReplays}" Click="OnSettingChanged"/>
+                <CheckBox Content="Send desync reports" IsChecked="{Binding Profile.EnableSyncReports}" Click="OnSettingChanged"/>
+                <CheckBox Content="Reject maps that fail checks" IsChecked="{Binding Profile.EnableLintChecks}" Click="OnSettingChanged"/>
+                <CheckBox Content="Restart after a crash" IsChecked="{Binding Profile.RestartOnCrash}" Click="OnSettingChanged"/>
+              </WrapPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Players">
+        <Grid Margin="0,12,0,0" ColumnDefinitions="220,12,*">
+          <Border Classes="card">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="h2" Text="Connected now" Margin="0,0,0,8"/>
+              <ListBox ItemsSource="{Binding Players}" Background="Transparent"/>
+            </DockPanel>
+          </Border>
+          <ScrollViewer Grid.Column="2">
+            <Border Classes="card">
+              <StackPanel Spacing="8">
+                <CheckBox Content="Require an OpenRA forum login" IsChecked="{Binding Profile.RequireAuthentication}" Click="OnSettingChanged"/>
+                <CheckBox Content="Players can vote to kick" IsChecked="{Binding Profile.EnableVoteKick}" Click="OnSettingChanged"/>
+                <CheckBox Content="Show players each other's country" IsChecked="{Binding Profile.EnableGeoIP}" Click="OnSettingChanged"/>
+                <CheckBox Content="Show players anonymized IP addresses" IsChecked="{Binding Profile.ShareAnonymizedIPs}" Click="OnSettingChanged"/>
+                <TextBlock Classes="h2" Text="Banned IP addresses" Margin="0,8,0,0"/>
+                <TextBox AcceptsReturn="True" Height="60" Text="{Binding Profile.Ban}" LostFocus="OnSettingChanged"/>
+                <TextBlock Classes="h2" Text="Only these profile numbers may join"/>
+                <TextBox PlaceholderText="Empty lets everyone in" Text="{Binding Profile.ProfileIdWhitelist}" LostFocus="OnSettingChanged"/>
+                <TextBlock Classes="h2" Text="These profile numbers may not join"/>
+                <TextBox Text="{Binding Profile.ProfileIdBlacklist}" LostFocus="OnSettingChanged"/>
+                <TextBlock Classes="h2" Text="Allowed maps (hashes)"/>
+                <TextBox PlaceholderText="Empty allows every map" AcceptsReturn="True" Height="60"
+                         Text="{Binding Profile.MapPool}" LostFocus="OnSettingChanged"/>
+                <TextBlock Classes="hint" Text="Separate entries with commas or new lines."/>
+              </StackPanel>
+            </Border>
+          </ScrollViewer>
+        </Grid>
+      </TabItem>
+
+      <TabItem Header="Version">
+        <ScrollViewer>
+          <StackPanel Spacing="12" Margin="0,12,0,0">
+            <Border Classes="card">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="h2" Text="Release channel"/>
+                <ListBox Classes="segmented" HorizontalAlignment="Left" ItemsSource="{Binding Channels}"
+                         SelectedItem="{Binding Channel}" IsEnabled="{Binding IsStopped}"/>
+                <Grid ColumnDefinitions="170,*">
+                  <TextBlock Classes="label" Text="Version"/>
+                  <ComboBox Grid.Column="1" MinWidth="320" ItemsSource="{Binding Versions}"
+                            SelectedItem="{Binding SelectedVersion}" IsEnabled="{Binding IsStopped}"/>
+                </Grid>
+                <TextBlock Classes="hint" Text="Stop the server to change the channel or version."
+                           IsVisible="{Binding IsRunning}"/>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Classes="primary" Content="Check for updates" Command="{Binding CheckNowCommand}"
+                          IsEnabled="{Binding !IsDownloading}"/>
+                  <Button Content="Cancel download" Command="{Binding CancelDownloadCommand}" IsVisible="{Binding IsDownloading}"/>
+                </StackPanel>
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressValue}" IsVisible="{Binding IsDownloading}"/>
+                <TextBlock Text="{Binding UpdateStatus}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+            <Border Classes="card">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="h2" Text="Automatic updates"/>
+                <CheckBox Content="Keep Cameo-MCV itself up to date" IsChecked="{Binding Profile.UpdateApp}" Click="OnSettingChanged"/>
+                <TextBlock Classes="hint" Text="{Binding AppVersionText}"/>
+                <CheckBox Content="Keep the server up to date while it runs" IsChecked="{Binding Profile.AutoUpdate}" Click="OnSettingChanged"/>
+                <CheckBox Content="Delete old downloads, keeping the two newest" IsChecked="{Binding Profile.DeleteOldDownloads}" Click="OnSettingChanged"/>
+                <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto" RowSpacing="10">
+                  <TextBlock Classes="label" Text="Check every (minutes)"/>
+                  <NumericUpDown Grid.Column="1" Value="{Binding CheckMinutes}" Minimum="5" Maximum="1440" Increment="5"
+                                 FormatString="0" HorizontalAlignment="Left" Width="170"/>
+                  <TextBlock Grid.Row="1" Classes="label" Text="When one arrives"/>
+                  <ComboBox Grid.Row="1" Grid.Column="1" MinWidth="220" ItemsSource="{Binding Policies}"
+                            SelectedItem="{Binding Profile.Policy}" SelectionChanged="OnSettingChanged"/>
+                </Grid>
+                <TextBlock Classes="hint" Text="BetweenGames restarts from the lobby, or when the running match ends. Immediate drops a running match. OnlyOnExit waits for your next start."/>
+              </StackPanel>
+            </Border>
+            <Border Classes="card">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="h2" Text="Files"/>
+                <TextBlock Classes="hint" Text="{Binding LibraryFolder, StringFormat='Downloads: {0}'}"/>
+                <TextBlock Classes="hint" Text="{Binding DataFolderText}"/>
+                <CheckBox Content="Use the game's OpenRA data folder, as the old launcher did" IsChecked="{Binding UseGameData}"
+                          IsEnabled="{Binding IsStopped}"/>
+                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                  <Button Content="Change download folder..." Click="OnPickLibrary" IsEnabled="{Binding IsStopped}"/>
+                  <Button Content="Server data" Command="{Binding OpenDataCommand}"/>
+                  <Button Content="Replays" Command="{Binding OpenReplaysCommand}"/>
+                  <Button Content="Maps" Command="{Binding OpenMapsCommand}"/>
+                  <Button Content="Import server-config.ini..." Click="OnImportIni" IsEnabled="{Binding IsStopped}"/>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Log">
+        <DockPanel Margin="0,12,0,0">
+          <Button DockPanel.Dock="Bottom" Content="Open log folder" Command="{Binding OpenLogsCommand}" Margin="0,8,0,0"/>
+          <TextBox x:Name="LogBox" Text="{Binding LogText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+                   TextWrapping="Wrap" FontFamily="Consolas" FontSize="11"/>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="Help">
+        <ScrollViewer>
+          <Border Classes="card" Margin="0,12,0,0">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="h2" Text="Hosting"/>
+              <TextBlock TextWrapping="Wrap" Text="Pick a name and port, press Start server. Builds installed by Cameo-IFV are found by themselves; otherwise press Check for updates on the Version page."/>
+              <TextBlock Classes="h2" Text="Letting players in"/>
+              <TextBlock TextWrapping="Wrap" Text="Forward the port (TCP) on your router to this PC and allow OpenRA.Server.exe when Windows Firewall asks. If outside players still cannot connect, your provider may use CGNAT, which is common with Starlink and mobile internet."/>
+              <TextBlock Classes="h2" Text="Same build on both sides"/>
+              <TextBlock TextWrapping="Wrap" Text="A player can join only a server running the same Cameo build, so Beta players need a Beta server."/>
+              <TextBlock Classes="h2" Text="Unattended"/>
+              <TextBlock TextWrapping="Wrap" Text="Cameo-MCV.exe --start starts the server as the app opens. Add --profile followed by a folder to run a second server."/>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Classes="primary" Content="Open the full guide" Command="{Binding OpenGuideCommand}"/>
+                <Button Content="Open the app's folder" Command="{Binding OpenAppFolderCommand}"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
+      </TabItem>
+
+    </TabControl>
+  </Grid>
+</Window>

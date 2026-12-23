@@ -1,0 +1,73 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-portable:
+    name: Windows portable package
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Test
+        run: dotnet test .\Cameo-MCV.slnx -c Release
+
+      - name: Package
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") { $version = "${{ github.ref_name }}" }
+          else { $version = "manual-${{ github.run_number }}" }
+          # The app compares this full string (e.g. "v1.0.0") with release tags to update itself.
+          $numeric = "0.0.0"
+          if ($version -match '^v?(\d+\.\d+\.\d+)') { $numeric = $Matches[1] }
+
+          dotnet publish .\src\CameoMCV.App\CameoMCV.App.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=None `
+            -p:DebugSymbols=false `
+            -p:PublishTrimmed=false `
+            -p:Version=$numeric `
+            -p:InformationalVersion=$version `
+            -p:IncludeSourceRevisionInInformationalVersion=false `
+            -o .\artifacts\publish\Cameo-MCV
+          Remove-Item .\artifacts\publish\Cameo-MCV\*.pdb -ErrorAction SilentlyContinue
+          Compress-Archive -Path .\artifacts\publish\Cameo-MCV\* -DestinationPath ".\artifacts\Cameo-MCV-$version-win-x64.zip" -Force
+          "PACKAGE_VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cameo-MCV-${{ env.PACKAGE_VERSION }}-win-x64
+          path: artifacts/Cameo-MCV-${{ env.PACKAGE_VERSION }}-win-x64.zip
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $asset = ".\artifacts\Cameo-MCV-$env:PACKAGE_VERSION-win-x64.zip"
+          $notes = "Windows x64. New: extract into any folder you can write to and run Cameo-MCV.exe. Upgrading from the batch launcher: close it, extract into its folder, choose Replace, and run Cameo-MCV.exe."
+          if (gh release view $tag 2>$null) { gh release upload $tag $asset --clobber }
+          else { gh release create $tag $asset --title "Cameo-MCV $tag" --notes $notes --verify-tag }

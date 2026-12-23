@@ -1,0 +1,107 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using CameoIFV.Core.Install;
+using CameoIFV.Core.Model;
+
+namespace CameoMCV.Core;
+
+/// <summary>A Cameo build on this machine that a server could run from.</summary>
+public sealed record ServerBuild(string Tag, string Dir, ReleaseChannel Channel, string Source)
+{
+    private static readonly string[] Required = { "OpenRA.Server.exe", "OpenRA.Game.dll", "netstandard.dll" };
+
+    public string ServerExecutable => Path.Combine(Dir, "OpenRA.Server.exe");
+
+    /// <summary>Files a server needs that this build lacks; empty when it is complete.</summary>
+    public IReadOnlyList<string> Missing()
+    {
+        var missing = Required.Where(f => !File.Exists(Path.Combine(Dir, f))).ToList();
+        if (!Directory.Exists(Path.Combine(Dir, "mods", "cameo")))
+            missing.Add("mods/cameo");
+        return missing;
+    }
+
+    public string Label => $"{Tag}  ·  {Source}";
+}
+
+/// <summary>A folder to search, and what to call builds found there.</summary>
+public sealed record BuildRoot(string Folder, string Source);
+
+public static partial class BuildDiscovery
+{
+    /// <summary>
+    /// Every build in the given folders, newest first. A folder counts when it, or a direct
+    /// subfolder of it, contains OpenRA.Server.exe.
+    /// </summary>
+    public static IReadOnlyList<ServerBuild> Find(IEnumerable<BuildRoot> roots)
+    {
+        var builds = new Dictionary<string, ServerBuild>(StringComparer.OrdinalIgnoreCase);
+        foreach (var root in roots)
+        {
+            if (!Directory.Exists(root.Folder))
+                continue;
+
+            IEnumerable<string> folders;
+            try
+            {
+                folders = Directory.EnumerateDirectories(root.Folder).Prepend(root.Folder).ToList();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            foreach (var dir in folders)
+            {
+                var full = Path.GetFullPath(dir);
+                if (builds.ContainsKey(full) || !File.Exists(Path.Combine(full, "OpenRA.Server.exe")))
+                    continue;
+
+                // Half-finished installs carry these suffixes until they are swapped into place.
+                var name = Path.GetFileName(full);
+                if (name.Contains(".staging-") || name.Contains(".backup-") || name.Contains(".old-"))
+                    continue;
+
+                builds[full] = Describe(full, root.Source);
+            }
+        }
+
+        return builds.Values
+            .OrderByDescending(b => TagDate(b.Tag))
+            .ThenByDescending(b => b.Tag, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>The build to run: the pinned one, or the newest complete one of the channel.</summary>
+    public static ServerBuild? Choose(IReadOnlyList<ServerBuild> newestFirst, ReleaseChannel channel, string? pinnedTag)
+        => newestFirst.FirstOrDefault(b =>
+            b.Channel == channel
+            && (pinnedTag is null || b.Tag.Equals(pinnedTag, StringComparison.OrdinalIgnoreCase))
+            && b.Missing().Count == 0);
+
+    /// <summary>The yyyymmdd in a tag such as playtest-20260709, or 0.</summary>
+    public static int TagDate(string tag)
+    {
+        var match = EightDigits().Match(tag);
+        return match.Success ? int.Parse(match.Value) : 0;
+    }
+
+    [GeneratedRegex(@"(?<!\d)20\d{6}(?!\d)")]
+    private static partial Regex EightDigits();
+
+    private static ServerBuild Describe(string dir, string source)
+    {
+        InstallMetadata? metadata = null;
+        var file = Path.Combine(dir, InstallOrchestrator.MetadataFileName);
+        if (File.Exists(file))
+        {
+            try { metadata = JsonSerializer.Deserialize<InstallMetadata>(File.ReadAllText(file)); }
+            catch (Exception e) when (e is JsonException or IOException) { }
+        }
+
+        var tag = string.IsNullOrWhiteSpace(metadata?.Tag) ? Path.GetFileName(dir) : metadata.Tag;
+        var channel = metadata?.Channel
+            ?? (tag.StartsWith("beta-", StringComparison.OrdinalIgnoreCase) ? ReleaseChannel.Beta : ReleaseChannel.Stable);
+        return new ServerBuild(tag, dir, channel, source);
+    }
+}

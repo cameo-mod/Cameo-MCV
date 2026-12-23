@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>Cameo-MCV</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>..\..\external\Cameo-IFV\src\CameoIFV.App\app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\external\Cameo-IFV\src\CameoIFV.App\Assets\cameo-ifv.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="..\..\external\Cameo-IFV\src\CameoIFV.App\Assets\cameo-ifv.ico" Link="Assets\cameo.ico" />
+    <None Include="..\..\external\Cameo-IFV\config\catalog.default.json" Link="catalog.default.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="PackageREADME.txt" Link="README.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Extracted over the old batch launcher, this replaces its script so old shortcuts open the app. -->
+    <None Include="CameoDedicatedServer.bat" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.0.4" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.0.4" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.4" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.0.4" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CameoMCV.Core\CameoMCV.Core.csproj" />
+    <ProjectReference Include="..\..\external\Cameo-IFV\src\CameoUi\CameoUi.csproj" />
+  </ItemGroup>
+</Project>

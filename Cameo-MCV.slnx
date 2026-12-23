@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CameoMCV.App/CameoMCV.App.csproj" />
+    <Project Path="src/CameoMCV.Core/CameoMCV.Core.csproj" />
+  </Folder>
+  <Folder Name="/shared/">
+    <Project Path="external/Cameo-IFV/src/CameoIFV.Core/CameoIFV.Core.csproj" />
+    <Project Path="external/Cameo-IFV/src/CameoUi/CameoUi.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CameoMCV.Core.Tests/CameoMCV.Core.Tests.csproj" />
+  </Folder>
+</Solution>

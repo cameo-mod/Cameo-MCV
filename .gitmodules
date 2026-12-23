@@ -1,0 +1,3 @@
+[submodule "external/Cameo-IFV"]
+	path = external/Cameo-IFV
+	url = https://github.com/cameo-mod/Cameo-IFV.git
