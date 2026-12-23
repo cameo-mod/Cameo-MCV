@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using CameoIFV.Core.Github;
 using CameoIFV.Core.Install;
 using CameoIFV.Core.Model;
@@ -77,6 +78,9 @@ internal sealed class FakeFeed : IReleaseProvider
         [ReleaseChannel.Beta] = new(),
     };
 
+    /// <summary>The checksum listed for every release; it matches the default download.</summary>
+    public string? Digest { get; set; } = FakeDownload.Digest;
+
     public Task<IReadOnlyList<ResolvedRelease>> ListAsync(ReleaseSource source, string platform, CancellationToken cancellationToken)
         => Task.FromResult<IReadOnlyList<ResolvedRelease>>(Tags[source.Channel].Select(tag => new ResolvedRelease
         {
@@ -90,6 +94,7 @@ internal sealed class FakeFeed : IReleaseProvider
             AssetSize = 0,
             AssetId = 1,
             AssetUpdatedAt = DateTimeOffset.UtcNow,
+            AssetDigest = Digest,
         }).ToList());
 }
 
@@ -100,12 +105,22 @@ internal sealed class FakeDownload : IUpdater, IUpdaterFactory
     public UpdateMode Mode => UpdateMode.FullDownload;
     public IUpdater ForPlan(UpdatePlan plan) => this;
 
+    public static byte[] Zip(string[] files)
+    {
+        using var memory = new MemoryStream();
+        using (var archive = new ZipArchive(memory, ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var file in files)
+                archive.CreateEntry(file).LastWriteTime = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        return memory.ToArray();
+    }
+
+    /// <summary>What GitHub would list for the default download.</summary>
+    public static string Digest => "sha256:" + Convert.ToHexString(SHA256.HashData(Zip(new FakeDownload().Files)));
+
     public Task UpdateAsync(UpdatePlan plan, IProgress<UpdateProgress>? progress, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(plan.OutputZipPath)!);
-        using var archive = ZipFile.Open(plan.OutputZipPath, ZipArchiveMode.Create);
-        foreach (var file in Files)
-            archive.CreateEntry(file);
+        File.WriteAllBytes(plan.OutputZipPath, Zip(Files));
         return Task.CompletedTask;
     }
 }
@@ -812,6 +827,7 @@ public class SessionTests : Scratch
     {
         _feed.Tags[ReleaseChannel.Stable].Add("playtest-20261201");
         _download.Files = new[] { "OpenRA.Server.exe" };
+        _feed.Digest = null; // a stable release without a checksum still installs, and is then checked for files
         using var session = Session();
 
         await session.CheckForUpdatesAsync();
