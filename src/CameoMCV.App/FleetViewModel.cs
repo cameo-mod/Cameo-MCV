@@ -52,13 +52,11 @@ public partial class FleetViewModel : ObservableObject
             if (value is not { } wanted || (int)wanted == _session.Servers.Count || _syncing)
                 return;
 
-            var removingShown = CurrentServer.Number > (int)wanted;
+            // Read before Sync drops the pages of removed servers.
+            var shown = CurrentServer;
             Notice = _session.SetCount((int)wanted) ? "" : "Stop the extra servers before lowering the number.";
             Sync();
-            if (removingShown && !_session.Servers.Contains(CurrentServer))
-                Show(_session.Servers[0]);
-            else
-                Show(CurrentServer);
+            Show(_session.Servers.Contains(shown) ? shown : _session.Servers[0]);
             OnPropertyChanged(nameof(Count));
             OnPropertyChanged(nameof(IsMany));
         }

@@ -8,6 +8,7 @@
     <Project Path="external/Cameo-IFV/src/CameoUi/CameoUi.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/CameoMCV.App.Tests/CameoMCV.App.Tests.csproj" />
     <Project Path="tests/CameoMCV.Core.Tests/CameoMCV.Core.Tests.csproj" />
   </Folder>
 </Solution>

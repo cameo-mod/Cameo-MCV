@@ -41,8 +41,29 @@ public sealed class BuildUpdater
 
     public IReadOnlyList<ReleaseChannel> Channels => _cameo.Sources.Select(s => s.Channel).ToArray();
 
-    public Task<IReadOnlyList<ResolvedRelease>> ListAsync(ReleaseChannel channel, CancellationToken cancellationToken)
-        => _releases.ListAsync(_cameo.Sources.First(s => s.Channel == channel), _platform, cancellationToken);
+    /// <summary>How long the version picker reuses a list. GitHub allows 60 anonymous requests an hour.</summary>
+    public static readonly TimeSpan ListReuse = TimeSpan.FromMinutes(5);
+
+    private readonly Dictionary<ReleaseChannel, (DateTimeOffset At, IReadOnlyList<ResolvedRelease> Releases)> _listed = new();
+
+    /// <summary>The channel's releases for showing in a list; a recent answer is reused.</summary>
+    public async Task<IReadOnlyList<ResolvedRelease>> ListAsync(ReleaseChannel channel, CancellationToken cancellationToken)
+    {
+        lock (_listed)
+            if (_listed.TryGetValue(channel, out var recent) && DateTimeOffset.UtcNow - recent.At < ListReuse)
+                return recent.Releases;
+
+        return await FetchAsync(channel, cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<ResolvedRelease>> FetchAsync(ReleaseChannel channel, CancellationToken cancellationToken)
+    {
+        var releases = await _releases.ListAsync(_cameo.Sources.First(s => s.Channel == channel), _platform, cancellationToken);
+        if (releases.Count > 0)
+            lock (_listed)
+                _listed[channel] = (DateTimeOffset.UtcNow, releases);
+        return releases;
+    }
 
     /// <summary>
     /// Makes sure the pinned build, or else the channel's newest, is on this machine.
@@ -56,7 +77,7 @@ public sealed class BuildUpdater
         IProgress<InstallProgress>? progress,
         CancellationToken cancellationToken)
     {
-        var releases = await ListAsync(channel, cancellationToken);
+        var releases = await FetchAsync(channel, cancellationToken);
         var wanted = pinnedTag is null
             ? releases.FirstOrDefault()
             : releases.FirstOrDefault(r => r.TagName.Equals(pinnedTag, StringComparison.OrdinalIgnoreCase));
@@ -96,7 +117,7 @@ public sealed class BuildUpdater
             {
                 if (keep.Contains(build.Dir)
                     || !build.Dir.StartsWith(mine, StringComparison.OrdinalIgnoreCase)
-                    || !File.Exists(Path.Combine(build.Dir, InstallOrchestrator.MetadataFileName)))
+                    || InstallRecord.Read(build.Dir) is null)
                     continue;
 
                 try { Directory.Delete(build.Dir, recursive: true); }

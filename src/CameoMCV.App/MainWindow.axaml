@@ -269,7 +269,7 @@
               <TextBlock Classes="h2" Text="Same build on both sides"/>
               <TextBlock TextWrapping="Wrap" Text="A player can join only a server running the same Cameo build. Beta players need a Beta server."/>
               <TextBlock Classes="h2" Text="Unattended"/>
-              <TextBlock TextWrapping="Wrap" Text="Start Cameo-MCV.exe with --start to bring the server up as the app opens. Add --profile and a folder to run a second server."/>
+              <TextBlock TextWrapping="Wrap" Text="Start Cameo-MCV.exe with --start to bring your servers up as the app opens. To run more than one server, use the Servers tab."/>
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button Classes="primary" Content="Open the full guide" ToolTip.Tip="Port forwarding, CGNAT, updates and troubleshooting." Command="{Binding OpenGuideCommand}"/>
                 <Button Content="Open the app's folder" ToolTip.Tip="Where Cameo-MCV.exe is." Command="{Binding OpenAppFolderCommand}"/>

@@ -276,6 +276,25 @@ public class PlaytestBuildTests : Scratch
     }
 }
 
+public class DamagedInstallTests : Scratch
+{
+    [Fact]
+    public void ADamagedRecord_IsNeverPickedOnItsOwn_AndABetaFolderStaysBeta()
+    {
+        var damaged = Build(Path.Combine("v", "playtest-20261224"));
+        File.WriteAllText(Path.Combine(damaged, InstallOrchestrator.MetadataFileName), "{ half");
+        var beta = Build(Path.Combine("v", "playtest-20261225+beta"));
+        File.WriteAllText(Path.Combine(beta, InstallOrchestrator.MetadataFileName), "{ half");
+        Build(Path.Combine("v", "playtest-20260709"));
+
+        var builds = BuildDiscovery.Find(new[] { new BuildRoot(Path.Combine(Root, "v"), "x") });
+
+        Assert.Equal("playtest-20260709", BuildDiscovery.Choose(builds, ReleaseChannel.Stable, null)!.Tag);
+        Assert.Equal(ReleaseChannel.Beta, builds.Single(b => b.Dir.EndsWith("+beta")).Channel);
+        Assert.Equal("playtest-20261224", BuildDiscovery.Choose(builds, ReleaseChannel.Stable, "playtest-20261224")!.Tag);
+    }
+}
+
 public class ControllerTests : Scratch
 {
     private readonly FakeHost _host = new();

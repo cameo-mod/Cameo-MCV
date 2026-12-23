@@ -74,8 +74,7 @@ public partial class App : Application
         {
             Margin = new Thickness(20),
             TextWrapping = TextWrapping.Wrap,
-            Text = "Cameo-MCV is already open with these settings.\n\nFor a second server, copy the app to another "
-                + "folder and create an empty folder named \"profile\" inside it, or start it with --profile <folder>.",
+            Text = "Cameo-MCV is already open.\n\nTo run more than one server, use the Servers tab in the open window.",
         },
     };
 

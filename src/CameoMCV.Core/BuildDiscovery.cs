@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using CameoIFV.Core.Install;
 using CameoIFV.Core.Model;
@@ -8,6 +7,9 @@ namespace CameoMCV.Core;
 /// <summary>A Cameo build on this machine that a server could run from.</summary>
 public sealed record ServerBuild(string Tag, string Dir, ReleaseChannel Channel, string Source)
 {
+    /// <summary>Its install record is there but cannot be read, so it is only run when picked by name.</summary>
+    public bool Damaged { get; init; }
+
     private static readonly string[] Required = { "OpenRA.Server.exe", "OpenRA.Game.dll", "netstandard.dll" };
 
     public string ServerExecutable => Path.Combine(Dir, "OpenRA.Server.exe");
@@ -76,7 +78,7 @@ public static partial class BuildDiscovery
     public static ServerBuild? Choose(IReadOnlyList<ServerBuild> newestFirst, ReleaseChannel channel, string? pinnedTag)
         => newestFirst.FirstOrDefault(b =>
             b.Channel == channel
-            && (pinnedTag is null || b.Tag.Equals(pinnedTag, StringComparison.OrdinalIgnoreCase))
+            && (pinnedTag is null ? !b.Damaged : b.Tag.Equals(pinnedTag, StringComparison.OrdinalIgnoreCase))
             && b.Missing().Count == 0);
 
     /// <summary>The yyyymmdd in a tag such as playtest-20260709, or 0.</summary>
@@ -107,20 +109,15 @@ public static partial class BuildDiscovery
 
     private static ServerBuild Describe(string dir, string source)
     {
-        InstallMetadata? metadata = null;
-        var file = Path.Combine(dir, InstallOrchestrator.MetadataFileName);
-        if (File.Exists(file))
-        {
-            try { metadata = JsonSerializer.Deserialize<InstallMetadata>(File.ReadAllText(file)); }
-            catch (Exception e) when (e is JsonException or IOException) { }
-        }
-
+        var metadata = InstallRecord.Read(dir);
+        var damaged = metadata is null && File.Exists(Path.Combine(dir, InstallOrchestrator.MetadataFileName));
         var playtest = metadata is null ? PlaytestName(dir) : null;
         var tag = !string.IsNullOrWhiteSpace(metadata?.Tag) ? metadata.Tag : playtest ?? Path.GetFileName(dir);
-        var channel = metadata?.Channel
-            ?? (playtest is not null || tag.StartsWith("beta-", StringComparison.OrdinalIgnoreCase)
-                ? ReleaseChannel.Beta
-                : ReleaseChannel.Stable);
-        return new ServerBuild(tag, dir, channel, source);
+        var channel = InstallRecord.IsBetaFolder(dir) ? ReleaseChannel.Beta
+            : metadata?.Channel
+                ?? (playtest is not null || tag.StartsWith("beta-", StringComparison.OrdinalIgnoreCase)
+                    ? ReleaseChannel.Beta
+                    : ReleaseChannel.Stable);
+        return new ServerBuild(tag, dir, channel, source) { Damaged = damaged };
     }
 }
