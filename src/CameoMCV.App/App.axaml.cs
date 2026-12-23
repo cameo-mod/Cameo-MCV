@@ -60,7 +60,17 @@ public partial class App : Application
             return;
         }
 
-        desktop.Shutdown();
+        // The new copy is waiting for this one to go; leave even if the orderly way fails.
+        try
+        {
+            desktop.Shutdown();
+        }
+        catch (Exception e)
+        {
+            session.Log($"Closing for the update: {e}");
+            session.Dispose();
+            Environment.Exit(0);
+        }
     }
 
     private static Window AlreadyRunningWindow() => new()

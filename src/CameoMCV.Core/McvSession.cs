@@ -558,7 +558,7 @@ public sealed class McvSession : IDisposable
         }
         catch (Exception e)
         {
-            Log("Cameo-MCV could not update itself: " + e.Message);
+            Log($"Cameo-MCV could not update itself: {e}");
         }
         finally
         {

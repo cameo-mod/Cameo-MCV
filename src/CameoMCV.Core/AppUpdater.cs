@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using CameoIFV.Core.Github;
 using CameoIFV.Core.Model;
 using CameoIFV.Core.Update;
@@ -62,6 +63,7 @@ public sealed class AppUpdater
     {
         try
         {
+            LoadEverything();
             return _package is null
                 ? Path.Combine(_context.InstallDir, _context.ExecutableName)
                 : _updater.Install(_package, _context);
@@ -70,6 +72,32 @@ public sealed class AppUpdater
         {
             _package = null;
             Ready = null;
+        }
+    }
+
+    /// <summary>
+    /// The published app is one file that reads each of its libraries from itself on first use. After
+    /// the swap that file is the new version, so anything not loaded by then cannot be, and starting
+    /// the new copy fails. Load them all while the file is still ours.
+    /// </summary>
+    private static void LoadEverything()
+    {
+        if (Assembly.GetEntryAssembly() is not { } entry)
+            return;
+
+        var seen = new HashSet<string>();
+        var waiting = new Queue<Assembly>();
+        waiting.Enqueue(entry);
+        while (waiting.Count > 0)
+        {
+            foreach (var name in waiting.Dequeue().GetReferencedAssemblies())
+            {
+                if (!seen.Add(name.FullName))
+                    continue;
+
+                try { waiting.Enqueue(Assembly.Load(name)); }
+                catch (Exception e) when (e is IOException or BadImageFormatException) { }
+            }
         }
     }
 
