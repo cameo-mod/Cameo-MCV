@@ -32,10 +32,10 @@
         </StackPanel>
         <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
           <Button Classes="go" Content="Start server" Width="170" Height="44" FontSize="15" FontWeight="Bold"
-                  Command="{Binding StartCommand}" IsVisible="{Binding IsStopped}"/>
+                  Command="{Binding StartCommand}" ToolTip.Tip="Runs the server with the settings shown. Players can join once the badge reads Lobby open." IsVisible="{Binding IsStopped}"/>
           <Button Classes="danger" Content="Stop server" Width="170" Height="44" FontSize="15" FontWeight="Bold"
-                  Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}"/>
-          <Button Content="Restart now" Width="170" Command="{Binding RestartCommand}" IsVisible="{Binding IsRunning}"/>
+                  Command="{Binding StopCommand}" ToolTip.Tip="Shuts the server down and disconnects everyone on it." IsVisible="{Binding IsRunning}"/>
+          <Button Content="Restart now" Width="170" Command="{Binding RestartCommand}" ToolTip.Tip="Restarts at once. Anyone connected is dropped, including players in a match." IsVisible="{Binding IsRunning}"/>
         </StackPanel>
       </Grid>
     </Border>
@@ -56,31 +56,31 @@
             <Border Classes="card">
               <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
                 <TextBlock Classes="label" Text="Server name"/>
-                <TextBox Grid.Column="1" Text="{Binding ServerName}" MaxLength="100"/>
+                <TextBox Grid.Column="1" Text="{Binding ServerName}" MaxLength="100" ToolTip.Tip="What players see in the server list and the lobby."/>
                 <TextBlock Grid.Row="1" Classes="label" Text="Port (TCP)"/>
-                <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding Port}" Minimum="1" Maximum="65535"
+                <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding Port}" ToolTip.Tip="The TCP port players connect to. Forward the same number on your router." Minimum="1" Maximum="65535"
                                FormatString="0" HorizontalAlignment="Left" Width="170"/>
                 <TextBlock Grid.Row="2" Classes="label" Text="Password"/>
-                <TextBox Grid.Row="2" Grid.Column="1" PasswordChar="●" PlaceholderText="Leave empty for an open server"
+                <TextBox Grid.Row="2" Grid.Column="1" PasswordChar="●" PlaceholderText="Leave empty for an open server" ToolTip.Tip="Players have to type this to join."
                          Text="{Binding Profile.Password}" LostFocus="OnSettingChanged"/>
                 <TextBlock Grid.Row="3" Classes="label" Text="Message of the day"/>
                 <TextBox Grid.Row="3" Grid.Column="1" AcceptsReturn="True" Height="70" TextWrapping="Wrap"
-                         Text="{Binding Motd, UpdateSourceTrigger=LostFocus}"/>
+                         Text="{Binding Motd, UpdateSourceTrigger=LostFocus}" ToolTip.Tip="Shown to each player when they join the lobby."/>
                 <TextBlock Grid.Row="4" Classes="label" Text="Starting map (hash)"/>
-                <TextBox Grid.Row="4" Grid.Column="1" PlaceholderText="Empty lets the server choose"
+                <TextBox Grid.Row="4" Grid.Column="1" PlaceholderText="Empty lets the server choose" ToolTip.Tip="The map the lobby opens on, given by its OpenRA map hash (UID)."
                          Text="{Binding Profile.Map}" LostFocus="OnSettingChanged"/>
               </Grid>
             </Border>
             <Border Classes="card">
               <WrapPanel ItemSpacing="24" LineSpacing="4">
-                <CheckBox Content="List publicly online" IsChecked="{Binding Profile.AdvertiseOnline}" Click="OnSettingChanged"/>
-                <CheckBox Content="List on the local network" IsChecked="{Binding Profile.AdvertiseOnLocalNetwork}" Click="OnSettingChanged"/>
-                <CheckBox Content="Forward the port by UPnP" IsChecked="{Binding Profile.DiscoverNatDevices}" Click="OnSettingChanged"/>
-                <CheckBox Content="Allow one player with bots" IsChecked="{Binding Profile.EnableSingleplayer}" Click="OnSettingChanged"/>
-                <CheckBox Content="Record replays" IsChecked="{Binding Profile.RecordReplays}" Click="OnSettingChanged"/>
-                <CheckBox Content="Send desync reports" IsChecked="{Binding Profile.EnableSyncReports}" Click="OnSettingChanged"/>
-                <CheckBox Content="Reject maps that fail checks" IsChecked="{Binding Profile.EnableLintChecks}" Click="OnSettingChanged"/>
-                <CheckBox Content="Restart after a crash" IsChecked="{Binding Profile.RestartOnCrash}" Click="OnSettingChanged"/>
+                <CheckBox Content="List publicly online" ToolTip.Tip="Puts the server in the public OpenRA server list." IsChecked="{Binding Profile.AdvertiseOnline}" Click="OnSettingChanged"/>
+                <CheckBox Content="List on the local network" ToolTip.Tip="Lets players on your own network see the server without typing an address." IsChecked="{Binding Profile.AdvertiseOnLocalNetwork}" Click="OnSettingChanged"/>
+                <CheckBox Content="Forward the port by UPnP" ToolTip.Tip="Asks your router to open the port. Works only if the router has UPnP or NAT-PMP turned on." IsChecked="{Binding Profile.DiscoverNatDevices}" Click="OnSettingChanged"/>
+                <CheckBox Content="Allow one player with bots" ToolTip.Tip="Lets a match start with a single human player." IsChecked="{Binding Profile.EnableSingleplayer}" Click="OnSettingChanged"/>
+                <CheckBox Content="Record replays" ToolTip.Tip="The server saves a replay of every match in its data folder." IsChecked="{Binding Profile.RecordReplays}" Click="OnSettingChanged"/>
+                <CheckBox Content="Desync reports" ToolTip.Tip="Has players' games write a report when they fall out of sync, to help track down the cause." IsChecked="{Binding Profile.EnableSyncReports}" Click="OnSettingChanged"/>
+                <CheckBox Content="Reject maps that fail checks" ToolTip.Tip="Refuses maps that do not pass the engine's validity checks." IsChecked="{Binding Profile.EnableLintChecks}" Click="OnSettingChanged"/>
+                <CheckBox Content="Restart after a crash" ToolTip.Tip="Starts the server again if it stops by itself. After repeated failures it retries every five minutes." IsChecked="{Binding Profile.RestartOnCrash}" Click="OnSettingChanged"/>
               </WrapPanel>
             </Border>
           </StackPanel>
@@ -98,18 +98,18 @@
           <ScrollViewer Grid.Column="2">
             <Border Classes="card">
               <StackPanel Spacing="8">
-                <CheckBox Content="Require an OpenRA forum login" IsChecked="{Binding Profile.RequireAuthentication}" Click="OnSettingChanged"/>
-                <CheckBox Content="Players can vote to kick" IsChecked="{Binding Profile.EnableVoteKick}" Click="OnSettingChanged"/>
-                <CheckBox Content="Show players each other's country" IsChecked="{Binding Profile.EnableGeoIP}" Click="OnSettingChanged"/>
-                <CheckBox Content="Show players anonymized IP addresses" IsChecked="{Binding Profile.ShareAnonymizedIPs}" Click="OnSettingChanged"/>
+                <CheckBox Content="Require an OpenRA forum login" ToolTip.Tip="Turns away players who are not signed in to an OpenRA forum account." IsChecked="{Binding Profile.RequireAuthentication}" Click="OnSettingChanged"/>
+                <CheckBox Content="Players can vote to kick" ToolTip.Tip="Lets players remove someone by vote without the host." IsChecked="{Binding Profile.EnableVoteKick}" Click="OnSettingChanged"/>
+                <CheckBox Content="Show players each other's country" ToolTip.Tip="The country is looked up from each IP address." IsChecked="{Binding Profile.EnableGeoIP}" Click="OnSettingChanged"/>
+                <CheckBox Content="Show players anonymized IP addresses" ToolTip.Tip="Players see a partly hidden version of one another's addresses." IsChecked="{Binding Profile.ShareAnonymizedIPs}" Click="OnSettingChanged"/>
                 <TextBlock Classes="h2" Text="Banned IP addresses" Margin="0,8,0,0"/>
-                <TextBox AcceptsReturn="True" Height="60" Text="{Binding Profile.Ban}" LostFocus="OnSettingChanged"/>
+                <TextBox AcceptsReturn="True" Height="60" Text="{Binding Profile.Ban}" ToolTip.Tip="IP addresses that may not join." LostFocus="OnSettingChanged"/>
                 <TextBlock Classes="h2" Text="Only these profile numbers may join"/>
-                <TextBox PlaceholderText="Empty lets everyone in" Text="{Binding Profile.ProfileIdWhitelist}" LostFocus="OnSettingChanged"/>
+                <TextBox PlaceholderText="Empty lets everyone in" ToolTip.Tip="OpenRA forum profile numbers. With any entry here, players must be signed in and on the list." Text="{Binding Profile.ProfileIdWhitelist}" LostFocus="OnSettingChanged"/>
                 <TextBlock Classes="h2" Text="These profile numbers may not join"/>
-                <TextBox Text="{Binding Profile.ProfileIdBlacklist}" LostFocus="OnSettingChanged"/>
+                <TextBox Text="{Binding Profile.ProfileIdBlacklist}" ToolTip.Tip="OpenRA forum profile numbers. Players who are not signed in have no number, so require a login to make this stick." LostFocus="OnSettingChanged"/>
                 <TextBlock Classes="h2" Text="Allowed maps (hashes)"/>
-                <TextBox PlaceholderText="Empty allows every map" AcceptsReturn="True" Height="60"
+                <TextBox PlaceholderText="Empty allows every map" ToolTip.Tip="Map hashes (UIDs). With any entry here, only these maps can be played." AcceptsReturn="True" Height="60"
                          Text="{Binding Profile.MapPool}" LostFocus="OnSettingChanged"/>
                 <TextBlock Classes="hint" Text="Separate entries with commas or new lines."/>
               </StackPanel>
@@ -125,18 +125,18 @@
               <StackPanel Spacing="10">
                 <TextBlock Classes="h2" Text="Release channel"/>
                 <ListBox Classes="segmented" HorizontalAlignment="Left" ItemsSource="{Binding Channels}"
-                         SelectedItem="{Binding Channel}" IsEnabled="{Binding IsStopped}"/>
+                         SelectedItem="{Binding Channel}" ToolTip.Tip="Stable runs full releases. Beta runs test builds, which only Beta players can join." IsEnabled="{Binding IsStopped}"/>
                 <Grid ColumnDefinitions="170,*">
                   <TextBlock Classes="label" Text="Version"/>
                   <ComboBox Grid.Column="1" MinWidth="320" ItemsSource="{Binding Versions}"
-                            SelectedItem="{Binding SelectedVersion}" IsEnabled="{Binding IsStopped}"/>
+                            SelectedItem="{Binding SelectedVersion}" ToolTip.Tip="Newest follows new releases. Pick a version to stay on it." IsEnabled="{Binding IsStopped}"/>
                 </Grid>
                 <TextBlock Classes="hint" Text="Stop the server to change the channel or version."
                            IsVisible="{Binding IsRunning}"/>
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Classes="primary" Content="Check for updates" Command="{Binding CheckNowCommand}"
+                  <Button Classes="primary" Content="Check for updates" Command="{Binding CheckNowCommand}" ToolTip.Tip="Downloads the chosen build if this PC does not have it yet."
                           IsEnabled="{Binding !IsDownloading}"/>
-                  <Button Content="Cancel download" Command="{Binding CancelDownloadCommand}" IsVisible="{Binding IsDownloading}"/>
+                  <Button Content="Cancel download" Command="{Binding CancelDownloadCommand}" ToolTip.Tip="Stops the download. The builds you already have are not affected." IsVisible="{Binding IsDownloading}"/>
                 </StackPanel>
                 <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressValue}" IsVisible="{Binding IsDownloading}"/>
                 <TextBlock Text="{Binding UpdateStatus}" TextWrapping="Wrap"/>
@@ -145,17 +145,17 @@
             <Border Classes="card">
               <StackPanel Spacing="10">
                 <TextBlock Classes="h2" Text="Automatic updates"/>
-                <CheckBox Content="Keep Cameo-MCV itself up to date" IsChecked="{Binding Profile.UpdateApp}" Click="OnSettingChanged"/>
+                <CheckBox Content="Keep Cameo-MCV itself up to date" ToolTip.Tip="Checks once an hour and restarts into a new version when nobody is on the server." IsChecked="{Binding Profile.UpdateApp}" Click="OnSettingChanged"/>
                 <TextBlock Classes="hint" Text="{Binding AppVersionText}"/>
-                <CheckBox Content="Keep the server up to date while it runs" IsChecked="{Binding Profile.AutoUpdate}" Click="OnSettingChanged"/>
-                <CheckBox Content="Delete old downloads, keeping the two newest" IsChecked="{Binding Profile.DeleteOldDownloads}" Click="OnSettingChanged"/>
+                <CheckBox Content="Keep the server up to date while it runs" ToolTip.Tip="Looks for a new build on the schedule below and downloads it." IsChecked="{Binding Profile.AutoUpdate}" Click="OnSettingChanged"/>
+                <CheckBox Content="Delete old downloads, keeping the two newest" ToolTip.Tip="Frees disk space. Only builds this app downloaded are removed." IsChecked="{Binding Profile.DeleteOldDownloads}" Click="OnSettingChanged"/>
                 <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto" RowSpacing="10">
                   <TextBlock Classes="label" Text="Check every (minutes)"/>
-                  <NumericUpDown Grid.Column="1" Value="{Binding CheckMinutes}" Minimum="5" Maximum="1440" Increment="5"
+                  <NumericUpDown Grid.Column="1" Value="{Binding CheckMinutes}" ToolTip.Tip="From 5 to 1440 minutes." Minimum="5" Maximum="1440" Increment="5"
                                  FormatString="0" HorizontalAlignment="Left" Width="170"/>
                   <TextBlock Grid.Row="1" Classes="label" Text="When one arrives"/>
                   <ComboBox Grid.Row="1" Grid.Column="1" MinWidth="220" ItemsSource="{Binding Policies}"
-                            SelectedItem="{Binding Profile.Policy}" SelectionChanged="OnSettingChanged"/>
+                            SelectedItem="{Binding Profile.Policy}" ToolTip.Tip="BetweenGames waits for a running match to end. Players waiting in the lobby are disconnected by the restart." SelectionChanged="OnSettingChanged"/>
                 </Grid>
                 <TextBlock Classes="hint" Text="BetweenGames restarts from the lobby, or when the running match ends. Immediate drops a running match. OnlyOnExit waits for your next start."/>
               </StackPanel>
@@ -165,14 +165,14 @@
                 <TextBlock Classes="h2" Text="Files"/>
                 <TextBlock Classes="hint" Text="{Binding LibraryFolder, StringFormat='Downloads: {0}'}"/>
                 <TextBlock Classes="hint" Text="{Binding DataFolderText}"/>
-                <CheckBox Content="Use the game's OpenRA data folder, as the old launcher did" IsChecked="{Binding UseGameData}"
+                <CheckBox Content="Use the game's OpenRA data folder, as the old launcher did" ToolTip.Tip="Keeps replays, logs and the message of the day where your game keeps them. Beta always uses its own folder." IsChecked="{Binding UseGameData}"
                           IsEnabled="{Binding IsStopped}"/>
                 <WrapPanel ItemSpacing="8" LineSpacing="8">
-                  <Button Content="Change download folder..." Click="OnPickLibrary" IsEnabled="{Binding IsStopped}"/>
-                  <Button Content="Server data" Command="{Binding OpenDataCommand}"/>
-                  <Button Content="Replays" Command="{Binding OpenReplaysCommand}"/>
-                  <Button Content="Maps" Command="{Binding OpenMapsCommand}"/>
-                  <Button Content="Import server-config.ini..." Click="OnImportIni" IsEnabled="{Binding IsStopped}"/>
+                  <Button Content="Change download folder..." ToolTip.Tip="Where new builds are saved." Click="OnPickLibrary" IsEnabled="{Binding IsStopped}"/>
+                  <Button Content="Server data" ToolTip.Tip="Opens the folder with this server's logs, maps and replays." Command="{Binding OpenDataCommand}"/>
+                  <Button Content="Replays" ToolTip.Tip="Opens the replays the server has saved." Command="{Binding OpenReplaysCommand}"/>
+                  <Button Content="Maps" ToolTip.Tip="Opens the custom maps the server can use. Add your own here." Command="{Binding OpenMapsCommand}"/>
+                  <Button Content="Import server-config.ini..." ToolTip.Tip="Takes over the settings of an old batch launcher." Click="OnImportIni" IsEnabled="{Binding IsStopped}"/>
                 </WrapPanel>
               </StackPanel>
             </Border>
@@ -182,7 +182,7 @@
 
       <TabItem Header="Log">
         <DockPanel Margin="0,12,0,0">
-          <Button DockPanel.Dock="Bottom" Content="Open log folder" Command="{Binding OpenLogsCommand}" Margin="0,8,0,0"/>
+          <Button DockPanel.Dock="Bottom" Content="Open log folder" ToolTip.Tip="The full log, including lines that have scrolled away here." Command="{Binding OpenLogsCommand}" Margin="0,8,0,0"/>
           <TextBox x:Name="LogBox" Text="{Binding LogText, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
                    TextWrapping="Wrap" FontFamily="Consolas" FontSize="11"/>
         </DockPanel>
@@ -193,16 +193,16 @@
           <Border Classes="card" Margin="0,12,0,0">
             <StackPanel Spacing="10">
               <TextBlock Classes="h2" Text="Hosting"/>
-              <TextBlock TextWrapping="Wrap" Text="Pick a name and port, press Start server. Builds installed by Cameo-IFV are found by themselves; otherwise press Check for updates on the Version page."/>
+              <TextBlock TextWrapping="Wrap" Text="Set a name and a port, then press Start server. If no build is listed, press Check for updates on the Version page."/>
               <TextBlock Classes="h2" Text="Letting players in"/>
-              <TextBlock TextWrapping="Wrap" Text="Forward the port (TCP) on your router to this PC and allow OpenRA.Server.exe when Windows Firewall asks. If outside players still cannot connect, your provider may use CGNAT, which is common with Starlink and mobile internet."/>
+              <TextBlock TextWrapping="Wrap" Text="Forward the TCP port on your router to this PC and allow OpenRA.Server.exe when Windows Firewall asks. If players outside your network still cannot connect, your provider may be using CGNAT, which is common with Starlink and mobile internet."/>
               <TextBlock Classes="h2" Text="Same build on both sides"/>
-              <TextBlock TextWrapping="Wrap" Text="A player can join only a server running the same Cameo build, so Beta players need a Beta server."/>
+              <TextBlock TextWrapping="Wrap" Text="A player can join only a server running the same Cameo build. Beta players need a Beta server."/>
               <TextBlock Classes="h2" Text="Unattended"/>
-              <TextBlock TextWrapping="Wrap" Text="Cameo-MCV.exe --start starts the server as the app opens. Add --profile followed by a folder to run a second server."/>
+              <TextBlock TextWrapping="Wrap" Text="Start Cameo-MCV.exe with --start to bring the server up as the app opens. Add --profile and a folder to run a second server."/>
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Classes="primary" Content="Open the full guide" Command="{Binding OpenGuideCommand}"/>
-                <Button Content="Open the app's folder" Command="{Binding OpenAppFolderCommand}"/>
+                <Button Classes="primary" Content="Open the full guide" ToolTip.Tip="Port forwarding, CGNAT, updates and troubleshooting." Command="{Binding OpenGuideCommand}"/>
+                <Button Content="Open the app's folder" ToolTip.Tip="Where Cameo-MCV.exe is." Command="{Binding OpenAppFolderCommand}"/>
               </StackPanel>
             </StackPanel>
           </Border>
