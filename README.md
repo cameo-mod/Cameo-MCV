@@ -18,7 +18,7 @@ Your settings, message of the day, bans and data folder carry over, and an old s
 
 The window shows whether the server is in the lobby or in a match and who is connected. The server's name, port, password, message of the day, bans and allowed maps are all set there.
 
-Players can join only a server running the same build. A new server uses the Stable channel. To host test builds, pick Beta on the Version page. Beta keeps its data apart from your Stable server.
+Players can join only a server running the same build. A new server uses the Stable channel. To host test builds, pick Beta on the Version page. Beta moves to a full release once one is newer than the last test build. Beta keeps its data apart from your Stable server.
 
 Cameo-MCV downloads new builds and restarts for them between matches. It updates itself when nobody is connected and restarts the server after a crash. On a machine nobody sits at, start it with `--start`.
 

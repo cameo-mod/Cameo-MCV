@@ -10,6 +10,9 @@ public sealed record ServerBuild(string Tag, string Dir, ReleaseChannel Channel,
     /// <summary>Its install record is there but cannot be read, so it is only run when picked by name.</summary>
     public bool Damaged { get; init; }
 
+    /// <summary>What "newest" is decided by: the yyyymmdd in the tag, or for a tag without one the day it was installed.</summary>
+    public int Date { get; init; }
+
     private static readonly string[] Required = { "OpenRA.Server.exe", "OpenRA.Game.dll", "netstandard.dll" };
 
     public string ServerExecutable => Path.Combine(Dir, "OpenRA.Server.exe");
@@ -74,7 +77,7 @@ public static partial class BuildDiscovery
         }
 
         return builds.Values
-            .OrderByDescending(b => TagDate(b.Tag))
+            .OrderByDescending(b => b.Date)
             .ThenByDescending(b => b.Tag, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
@@ -152,6 +155,9 @@ public static partial class BuildDiscovery
                 ?? (playtest is not null || tag.StartsWith("beta-", StringComparison.OrdinalIgnoreCase)
                     ? ReleaseChannel.Beta
                     : ReleaseChannel.Stable);
-        return new ServerBuild(tag, dir, channel, source) { Damaged = damaged };
+        var date = TagDate(tag);
+        if (date == 0 && metadata?.InstalledAt is { } installed)
+            date = int.Parse(installed.UtcDateTime.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
+        return new ServerBuild(tag, dir, channel, source) { Damaged = damaged, Date = date };
     }
 }

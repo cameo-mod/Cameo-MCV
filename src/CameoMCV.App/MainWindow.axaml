@@ -53,7 +53,7 @@
       <TextBlock IsVisible="{Binding IsCopy}" Classes="hint"
                  Text="This server copies Server 1. To set it up separately, turn off the shared settings on the Servers tab."/>
       <Border Classes="betaStrip" IsVisible="{Binding IsBeta}">
-        <TextBlock TextWrapping="Wrap" Text="Beta is a test build. Only players on Beta can join, and its data is kept apart from your stable server."/>
+        <TextBlock TextWrapping="Wrap" Text="Beta runs the newest build, tests included. Only players on the same build can join, and its data is kept apart from your stable server."/>
       </Border>
       <TextBlock Text="{Binding Notice}" Foreground="{DynamicResource CameoAccent}" TextWrapping="Wrap"
                  IsVisible="{Binding Notice.Length}"/>
@@ -136,7 +136,7 @@
               <StackPanel Spacing="10">
                 <TextBlock Classes="h2" Text="Release channel"/>
                 <ListBox Classes="segmented" HorizontalAlignment="Left" ItemsSource="{Binding Channels}"
-                         SelectedItem="{Binding Channel}" ToolTip.Tip="Stable runs full releases. Beta runs test builds, which only Beta players can join." IsEnabled="{Binding IsStopped}"/>
+                         SelectedItem="{Binding Channel}" ToolTip.Tip="Stable runs full releases. Beta also runs test builds, and a full release once it is newer than the last test." IsEnabled="{Binding IsStopped}"/>
                 <TextBlock Classes="hint" Text="This channel and version come from Server 1." IsVisible="{Binding IsCopy}"/>
                 <Grid ColumnDefinitions="170,*" IsEnabled="{Binding IsEditable}">
                   <TextBlock Classes="label" Text="Version"/>

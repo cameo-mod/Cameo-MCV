@@ -247,6 +247,19 @@ public class BuildDiscoveryTests : Scratch
     }
 
     [Fact]
+    public void AReleaseTaggedWithoutADate_CountsFromWhenItWasInstalled()
+    {
+        var undated = Build(Path.Combine("v", "christmas"));
+        File.WriteAllText(Path.Combine(undated, InstallOrchestrator.MetadataFileName),
+            """{"Tag":"release-christmas","InstalledAt":"2026-12-26T10:00:00+00:00"}""");
+        Build(Path.Combine("v", "playtest-20260709"));
+
+        var builds = BuildDiscovery.Find(new[] { new BuildRoot(Path.Combine(Root, "v"), "x") });
+
+        Assert.Equal("release-christmas", BuildDiscovery.Choose(builds, ReleaseChannel.Stable, null)!.Tag);
+    }
+
+    [Fact]
     public void Channels_AreNotMixed_AndIncompleteBuildsAreSkipped()
     {
         Build(Path.Combine("v", "beta-20261226"));

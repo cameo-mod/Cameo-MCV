@@ -76,8 +76,9 @@ Playit.gg, ngrok or Tailscale Funnel.
 
 Same build on both sides
 ------------------------
-A player can join only a server running the same Cameo build. Beta players need
-a Beta server.
+A player can join only a server running the same Cameo build. A Beta server runs
+the newest build, tests included, and moves to a full release once one is newer
+than the last test.
 
 
 Updates
