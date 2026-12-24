@@ -243,7 +243,6 @@
                 <TextBlock Classes="h2" Text="What it takes to run them"/>
                 <TextBlock TextWrapping="Wrap" Text="{Binding Fleet.Guidance}"/>
                 <TextBlock TextWrapping="Wrap" Text="{Binding Fleet.TotalUsage}" IsVisible="{Binding Fleet.TotalUsage.Length}"/>
-                <TextBlock TextWrapping="Wrap" Classes="hint" Text="Rest assured: lots of game optimization and efficiency updates are coming."/>
               </StackPanel>
             </Border>
           </StackPanel>

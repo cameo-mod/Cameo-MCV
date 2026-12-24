@@ -28,8 +28,6 @@ Cameo-MCV downloads new builds and restarts for them between matches. It updates
 
 One window runs up to 16. They can share one set of settings, with numbered names and ports counting up, or each be set up on its own. Idle servers measured 420 to 600 MB of memory each on a Ryzen 9 5900X, so allow about 0.6 GB per server. The [full guide](src/CameoMCV.App/PackageREADME.txt) has the rest of the figures.
 
-Rest assured: lots of game optimization and efficiency updates are coming.
-
 The [full guide](src/CameoMCV.App/PackageREADME.txt) covers port forwarding, CGNAT and troubleshooting. It is in the download as `README.txt`.
 
 ## Building from source

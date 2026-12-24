@@ -53,8 +53,6 @@ orders along and does not run the battle itself, so matches are simulated on the
 players' computers. Load during a match has not been measured yet. The Servers
 tab shows what your own servers are using.
 
-Rest assured: lots of game optimization and efficiency updates are coming.
-
 
 Let players in
 --------------
