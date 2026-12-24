@@ -304,7 +304,8 @@ public partial class MainViewModel : ObservableObject
         choices.AddRange(published.Where(t => installed.All(b => !b.Tag.Equals(t, StringComparison.OrdinalIgnoreCase)))
             .Select(t => new VersionChoice(t, t + "  ·  download")));
         if (Profile.PinnedTag is { } pinned && choices.All(c => c.Tag != pinned))
-            choices.Add(new VersionChoice(pinned, pinned + "  ·  not installed"));
+            choices.Add(new VersionChoice(pinned,
+                installed.FirstOrDefault(b => b.IsNamed(pinned))?.Label ?? pinned + "  ·  not installed"));
 
         _filling = true;
         Versions.Clear();

@@ -276,6 +276,47 @@ public class PlaytestBuildTests : Scratch
     }
 }
 
+public class UnpackedByHandTests : Scratch
+{
+    private string Unpacked(string folder, string version)
+    {
+        var dir = Build(Path.Combine("v", folder));
+        File.WriteAllLines(Path.Combine(dir, "mods", "cameo", "mod.yaml"),
+            new[] { "Metadata:", "\tTitle: mod_title", "\tVersion: " + version, "", "PackageFormats: Mix" });
+        return dir;
+    }
+
+    private IReadOnlyList<ServerBuild> Found() => BuildDiscovery.Find(new[] { new BuildRoot(Path.Combine(Root, "v"), "next to the app") });
+
+    [Fact]
+    public void ABetaUnpackedByHand_IsABeta_WhateverItsFolderIsCalled()
+    {
+        Unpacked("CameoMod-beta-20261224-x64-winportable-beta", "beta-20261224");
+        Unpacked("Cameo", "playtest-20260709");
+
+        var builds = Found();
+
+        Assert.Equal("playtest-20260709", BuildDiscovery.Choose(builds, ReleaseChannel.Stable, null)!.Tag);
+        Assert.Equal("beta-20261224", BuildDiscovery.Choose(builds, ReleaseChannel.Beta, null)!.Tag);
+    }
+
+    [Fact]
+    public void AVersionPinnedByFolderName_IsStillFound()
+    {
+        Unpacked("my build", "playtest-20260709");
+
+        Assert.Equal("playtest-20260709", BuildDiscovery.Choose(Found(), ReleaseChannel.Stable, "my build")!.Tag);
+    }
+
+    [Fact]
+    public void AnUnfilledVersion_LeavesTheFolderName()
+    {
+        Unpacked("source build", "{DEV_VERSION}");
+
+        Assert.Equal("source build", Assert.Single(Found()).Tag);
+    }
+}
+
 public class DamagedInstallTests : Scratch
 {
     [Fact]

@@ -24,6 +24,11 @@ public sealed record ServerBuild(string Tag, string Dir, ReleaseChannel Channel,
     }
 
     public string Label => $"{Tag}  ·  {Source}";
+
+    /// <summary>Whether a picked version means this build: its tag, or the name of its folder.</summary>
+    public bool IsNamed(string name)
+        => Tag.Equals(name, StringComparison.OrdinalIgnoreCase)
+            || Path.GetFileName(Dir).Equals(name, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>A folder to search, and what to call builds found there.</summary>
@@ -78,7 +83,7 @@ public static partial class BuildDiscovery
     public static ServerBuild? Choose(IReadOnlyList<ServerBuild> newestFirst, ReleaseChannel channel, string? pinnedTag)
         => newestFirst.FirstOrDefault(b =>
             b.Channel == channel
-            && (pinnedTag is null ? !b.Damaged : b.Tag.Equals(pinnedTag, StringComparison.OrdinalIgnoreCase))
+            && (pinnedTag is null ? !b.Damaged : b.IsNamed(pinnedTag))
             && b.Missing().Count == 0);
 
     /// <summary>The yyyymmdd in a tag such as playtest-20260709, or 0.</summary>
@@ -107,12 +112,41 @@ public static partial class BuildDiscovery
         }
     }
 
+    /// <summary>The release a build's own manifest names, or null for one that names none.</summary>
+    private static string? ManifestVersion(string dir)
+    {
+        try
+        {
+            var file = Path.Combine(dir, "mods", "cameo", "mod.yaml");
+            if (!File.Exists(file))
+                return null;
+
+            var line = File.ReadLines(file)
+                .SkipWhile(l => !l.StartsWith("Metadata:", StringComparison.Ordinal))
+                .Skip(1)
+                .TakeWhile(l => l.Length == 0 || char.IsWhiteSpace(l[0]))
+                .Select(l => l.Trim())
+                .FirstOrDefault(l => l.StartsWith("Version:", StringComparison.Ordinal));
+            var version = line?["Version:".Length..].Trim();
+            return version is not null && ReleaseName().IsMatch(version) ? version : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    [GeneratedRegex(@"^(beta|playtest|release)-20\d{6}\w*$", RegexOptions.IgnoreCase)]
+    private static partial Regex ReleaseName();
+
     private static ServerBuild Describe(string dir, string source)
     {
         var metadata = InstallRecord.Read(dir);
         var damaged = metadata is null && File.Exists(Path.Combine(dir, InstallOrchestrator.MetadataFileName));
         var playtest = metadata is null ? PlaytestName(dir) : null;
-        var tag = !string.IsNullOrWhiteSpace(metadata?.Tag) ? metadata.Tag : playtest ?? Path.GetFileName(dir);
+        // With no record, the build says what it is: a beta unpacked by hand must not pass for stable.
+        var tag = !string.IsNullOrWhiteSpace(metadata?.Tag) ? metadata.Tag
+            : playtest ?? ManifestVersion(dir) ?? Path.GetFileName(dir);
         var channel = InstallRecord.IsBetaFolder(dir) ? ReleaseChannel.Beta
             : metadata?.Channel
                 ?? (playtest is not null || tag.StartsWith("beta-", StringComparison.OrdinalIgnoreCase)
