@@ -314,6 +314,19 @@ public class UnpackedByHandTests : Scratch
     }
 
     [Fact]
+    public void ASecondBetaOfTheDay_UnpackedByHand_IsABeta_AndTheNewerOne()
+    {
+        Unpacked("first", "beta-20261224");
+        Unpacked("CameoMod-beta-20261224-2-x64-winportable-beta", "beta-20261224-2");
+        Unpacked("Cameo", "playtest-20260709");
+
+        var builds = Found();
+
+        Assert.Equal("playtest-20260709", BuildDiscovery.Choose(builds, ReleaseChannel.Stable, null)!.Tag);
+        Assert.Equal("beta-20261224-2", BuildDiscovery.Choose(builds, ReleaseChannel.Beta, null)!.Tag);
+    }
+
+    [Fact]
     public void AVersionPinnedByFolderName_IsStillFound()
     {
         Unpacked("my build", "playtest-20260709");

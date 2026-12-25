@@ -139,7 +139,7 @@ public static partial class BuildDiscovery
         }
     }
 
-    [GeneratedRegex(@"^(beta|playtest|release)-20\d{6}\w*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(beta|playtest|release)-20\d{6}(-\d+|\w*)$", RegexOptions.IgnoreCase)]
     private static partial Regex ReleaseName();
 
     private static ServerBuild Describe(string dir, string source)
